@@ -4730,7 +4730,7 @@ function vAjustes() {
   h += '<div id="respaldos" class="col"><span class="mini tenue">Cargando respaldos internos…</span></div></section>';
   if (PWA.servida) {
     h += '<section class="tarjeta col"><h2>App</h2><span class="pequeno">' + (PWA.instalada ? "Instalada en este teléfono." : "Abierta en el navegador, sin instalar.") + " Versión " + esc(VERSION_APP) + ".</span>";
-    if (PWA.nueva) h += '<button class="btn prim ancho" data-a="pwaActualizar">Actualizar a la versión nueva</button>';
+    if (PWA.nueva && PWA.avisar) h += '<button class="btn prim ancho" data-a="pwaActualizar">Actualizar a la versión nueva</button>';
     if (!PWA.instalada && PWA.aviso) h += '<button class="btn prim ancho" data-a="pwaInstalar">Instalar Setra</button>';
     else if (!PWA.instalada) h += '<span class="mini tenue">' + (PWA.ios ? "Para instalarla: botón Compartir (cuadro con flecha) → «Agregar a pantalla de inicio»." : "Para instalarla: menú ⋮ de Chrome → «Instalar app» o «Agregar a la pantalla principal».") + "</span>";
     if (PWA.ios) h += '<span class="mini tenue"><b>Ojo:</b> en iPhone, si quitas el ícono de Setra se borran sus datos. Guarda respaldos en Archivos o iCloud.</span>';
@@ -5446,9 +5446,9 @@ setInterval(() => {
 /* ═══ APP INSTALABLE (solo servida por https/localhost: GitHub Pages) ═══
    Abierta desde Archivos o en una demo, PWA.servida es false y nada de esto corre.
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
-   Una versión nueva espera hasta que el usuario toca «Actualizar»: antes de recargar
-   se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "d22edf79ad"; /*VERSION-APP*/
+   Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
+   «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
+const VERSION_APP = "db785ca0a2"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5458,7 +5458,8 @@ const DESTINOS_RESPALDO = () => (ES_IOS ? "«Guardar en Archivos» o iCloud Driv
 const URL_INSTALAR = "https://marcespal.github.io/rutina-app/";
 const PWA = {
   servida: /^https?:$/.test(location.protocol) && !DEMO, ios: ES_IOS,
-  instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false
+  instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false,
+  detectada: 0, activada: false, avisar: false, reg: null, ultimaBusqueda: 0
 };
 /* ═══ CONTEO ANÓNIMO DE USO ═══
    Como mucho una llamada al día por teléfono, solo en la app publicada y con internet. No viaja ningún
@@ -5513,7 +5514,7 @@ function notaSuelto() {
 function avisosPwa() {
   if (!PWA.servida) return DEMO ? "" : notaSuelto();
   let h = "";
-  if (PWA.nueva) h += '<div class="nota suave"><div class="cuerpo"><b>Hay una versión nueva de Setra</b><span class="pequeno">Actualizar no toca tus registros.</span><div class="acciones"><button class="btn prim" data-a="pwaActualizar">Actualizar</button></div></div></div>';
+  if (PWA.nueva && PWA.avisar) h += '<div class="nota suave"><div class="cuerpo"><b>Hay una versión nueva de Setra</b><span class="pequeno">Actualizar no toca tus registros.</span><div class="acciones"><button class="btn prim" data-a="pwaActualizar">Actualizar</button></div></div></div>';
   if (!PWA.instalada && PWA.ios && !ui.ocultarInstalar) h += '<div class="nota suave"><div class="cuerpo"><b>Instala Setra en tu iPhone</b><span class="pequeno">Toca <b>Compartir</b> (el cuadro con la flecha hacia arriba) y luego «Agregar a pantalla de inicio». Instalada abre sin internet y el iPhone no borra sus datos por dejar de usarla. Instálala antes de empezar: lo que anotes en el navegador no pasa a la app instalada.</span></div><button class="icono" data-a="ocultarInstalar" aria-label="Ocultar">' + ic("x", 18) + "</button></div>";
   if (!PWA.instalada && PWA.aviso && !ui.ocultarInstalar) h += '<div class="nota suave"><div class="cuerpo"><b>Instala Setra</b><span class="pequeno">Queda con su ícono, abre sin internet y Chrome cuida mejor tus datos.</span><div class="acciones"><button class="btn prim" data-a="pwaInstalar">Instalar</button></div></div><button class="icono" data-a="ocultarInstalar" aria-label="Ocultar">' + ic("x", 18) + "</button></div>";
   return h;
@@ -5525,21 +5526,89 @@ function iniciarPwa() {
   window.addEventListener("beforeinstallprompt", (ev) => { ev.preventDefault(); PWA.aviso = ev; repintarPwa(); });
   if (!("serviceWorker" in navigator)) { PWA.sw = "no disponible en este navegador"; return; }
   window.addEventListener("appinstalled", () => { PWA.aviso = null; PWA.instalada = true; toast("Setra quedó instalada"); pedirPersistencia(); });
-  const marcarNueva = (w) => { if (w && navigator.serviceWorker.controller) { PWA.nueva = w; repintarPwa(); } };
+  const marcarNueva = (w) => {
+    if (!w || !navigator.serviceWorker.controller) return;
+    PWA.nueva = w;
+    if (!PWA.detectada) PWA.detectada = Date.now();
+    iniciarVigilanciaActualizacion();
+    repintarPwa();
+  };
+  /* Quién cuenta como «interactuó»: un toque o una tecla desde que cargó la página. */
+  const marcarInteraccion = () => { AUTO.interactuo = true; };
+  window.addEventListener("pointerdown", marcarInteraccion, true);
+  window.addEventListener("keydown", marcarInteraccion, true);
   navigator.serviceWorker.register("sw.js").then((reg) => {
-    PWA.sw = "registrado";
+    PWA.sw = "registrado"; PWA.reg = reg; PWA.ultimaBusqueda = Date.now();
     marcarNueva(reg.waiting);
     reg.addEventListener("updatefound", () => {
       const w = reg.installing;
       if (w) w.addEventListener("statechange", () => { if (w.state === "installed") marcarNueva(w); });
     });
-    /* Al volver a la app (queda abierta días en el teléfono) se busca versión nueva. */
-    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
   }).catch((e) => { PWA.sw = "falló: " + ((e && e.message) || e); });
+  /* Segundo plano: la versión que espera se activa en silencio (la página sigue como está). */
+  const alOcultarPwa = () => { clearTimeout(AUTO.tAviso); AUTO.tAviso = null; activarEnSegundoPlano(); };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") { alOcultarPwa(); return; }
+    /* Al volver (queda abierta días en el teléfono) se busca versión nueva, como mucho cada 30 min. */
+    if (PWA.reg && Date.now() - PWA.ultimaBusqueda > AUTO.cadaBusqueda) { PWA.ultimaBusqueda = Date.now(); PWA.reg.update().catch(() => {}); }
+    if (PWA.nueva) { armarAvisoRespaldo(); evaluarActualizacion(); }
+  });
+  window.addEventListener("pagehide", alOcultarPwa);
   navigator.serviceWorker.addEventListener("controllerchange", () => {
-    if (!PWA.recargando) return;          // solo recarga si el usuario pidió actualizar
+    if (!PWA.recargando) return;          // solo recarga si ya se decidió aplicar (botón o automático)
     location.reload();
   });
+}
+/* ── Actualización automática y silenciosa ──
+   Una versión que espera se aplica sola, sin pedir nada, cuando es seguro:
+   (1) al abrir: si llega en los primeros 5 s y aún no se tocó nada → se aplica y recarga ya;
+   (2) al pasar a segundo plano: skipWaiting, y se recarga al volver (o la próxima apertura ya trae la nueva);
+   (3) nunca se recarga con una sesión en curso, una hoja/diálogo abierto o algo escrito sin guardar:
+       se espera a que termine o a que la app pase a segundo plano;
+   (4) el aviso «Hay una versión nueva · Actualizar» queda de último recurso: solo si la app sigue abierta
+       a la vista más de 2 min con la versión esperando.
+   Tope: una recarga automática por versión (sessionStorage). En demos o sin service worker no corre. */
+const AUTO = { t0: Date.now(), interactuo: false, tAviso: null, tick: null, ventanaInicio: 5000, esperaAviso: 120000, cadaBusqueda: 30 * 60000 };
+const CLAVE_AUTOACT = "rutina-gym-v1:autoact";
+function autoYaIntentada() { try { return sessionStorage.getItem(CLAVE_AUTOACT) === VERSION_APP; } catch (e) { return false; } }
+function marcarAutoIntentada() { try { sessionStorage.setItem(CLAVE_AUTOACT, VERSION_APP); } catch (e) { /* sin sessionStorage: el tope depende del navegador */ } }
+/* true si recargar ahora podría perder algo o interrumpir al usuario. Ante la duda, bloquea. */
+function actualizacionBloqueada() {
+  try {
+    if (!estado) return true;
+    if (ui.vista === "bienvenida" || ui.vista === "rescate") return true;
+    if (L.sesionEnCurso(estado)) return true;
+    if (capas.length) return true;
+    if (ui.edicion || ui.pesoEdit || ui.rutina) return true;
+    const a = document.activeElement;
+    if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return true;
+    return false;
+  } catch (e) { return true; }
+}
+function iniciarVigilanciaActualizacion() {
+  armarAvisoRespaldo();
+  if (AUTO.tick) return;
+  AUTO.tick = setInterval(evaluarActualizacion, 1000);
+  evaluarActualizacion();
+}
+/* El aviso aparece solo tras 2 min seguidos a la vista; al pasar a segundo plano la cuenta se reinicia. */
+function armarAvisoRespaldo() {
+  if (!PWA.nueva || PWA.avisar || AUTO.tAviso || document.visibilityState !== "visible") return;
+  AUTO.tAviso = setTimeout(() => { AUTO.tAviso = null; if (PWA.nueva) { PWA.avisar = true; repintarPwa(); } }, AUTO.esperaAviso);
+}
+function activarEnSegundoPlano() {
+  if (!PWA.nueva || PWA.activada || PWA.recargando || autoYaIntentada()) return;
+  PWA.activada = true;
+  try { PWA.nueva.postMessage("actualizar"); } catch (e) { PWA.activada = false; }
+}
+function evaluarActualizacion() {
+  if (!PWA.nueva || PWA.recargando) return;
+  if (document.visibilityState !== "visible") return;
+  if (autoYaIntentada() || actualizacionBloqueada()) return;
+  /* Ya activada en segundo plano: recargar apenas se pueda. */
+  if (PWA.activada) { A.pwaActualizar({ auto: true }); return; }
+  /* Llegó en los primeros 5 s y nadie ha tocado nada. */
+  if (!AUTO.interactuo && PWA.detectada - AUTO.t0 <= AUTO.ventanaInicio) A.pwaActualizar({ auto: true });
 }
 Object.assign(A, {
   async pwaInstalar() {
@@ -5550,11 +5619,18 @@ Object.assign(A, {
     render();
   },
   ocultarInstalar() { ui.ocultarInstalar = true; render(); },
-  async pwaActualizar() {
-    if (!PWA.nueva) return;
+  /* Mismo camino para el botón y para la actualización automática (op.auto). */
+  async pwaActualizar(op) {
+    if (!PWA.nueva || PWA.recargando) return;
+    const auto = !!(op && op.auto === true);
+    if (auto && (autoYaIntentada() || actualizacionBloqueada())) return;
+    PWA.recargando = true;       // primero: evita que la vigilancia lo dispare dos veces
+    if (auto) marcarAutoIntentada();
     try { await P.guardarAhora(); } catch (e) { /* el diario en localStorage cubre lo último */ }
-    PWA.recargando = true;
+    if (auto && actualizacionBloqueada()) { PWA.recargando = false; return; }   // el usuario empezó algo mientras se guardaba
+    clearInterval(AUTO.tick); AUTO.tick = null;
     P.cederTurno();          // suelta el candado antes de recargar: si no, la página nueva cae en «otra pestaña»
+    if (PWA.activada) { location.reload(); return; }          // ya tomó el control en segundo plano
     PWA.nueva.postMessage("actualizar");
     setTimeout(() => location.reload(), 4000);   // por si controllerchange no llega
   }

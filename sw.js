@@ -8,10 +8,11 @@
 // los borra. Al cambiar de versión solo se borran los cachés «rutina-app-*».
 //
 // Versión nueva: armar-pages.py cambia VERSION en cada publicación. El SW
-// nuevo se instala y ESPERA; la app muestra «Hay una versión nueva» y solo
-// cuando el usuario toca «Actualizar» le pide que tome el control.
+// nuevo se instala y ESPERA; la app le pide que tome el control (mensaje
+// «actualizar») cuando es seguro: al abrir, al pasar a segundo plano o, de
+// último recurso, cuando el usuario toca «Actualizar».
 
-const VERSION = "d22edf79ad";
+const VERSION = "db785ca0a2";
 const CACHE = "rutina-app-" + VERSION;
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png", "icono.svg", "icono-apple.png"];
 
