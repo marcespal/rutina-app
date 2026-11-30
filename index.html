@@ -3620,7 +3620,7 @@ async function dibujarTarjetaMapa(t) {
 async function compartirImagen(blob, nombre, texto) {
   const archivo = typeof File === "function" ? new File([blob], nombre, { type: "image/png" }) : null;
   if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
-    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie\n#SetraApp #SerieASerie" });
+    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie · IG @setraapp\n#SetraApp #SerieASerie" });
   } else {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -4755,7 +4755,7 @@ function vAjustes() {
   h += '<section class="tarjeta col"><h2>Lista base</h2><span class="pequeno tenue">Agrega los ejercicios base que falten (por nombre), sin tocar los tuyos.</span><button class="btn ancho" data-a="sembrar">Cargar los que falten</button></section>';
   h += '<section class="tarjeta col" style="gap:6px"><h2>Créditos</h2><span class="pequeno">Ilustraciones y datos de ejercicios: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>.</span>' +
     '<span class="pequeno">Figuras del mapa muscular: <a href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener">react-native-body-highlighter</a> · MIT · © 2022 ELABBASSI Hicham.</span></section>';
-  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Los datos de ejercicio solo se guardan en tu teléfono.</span><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
+  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><a class="btn" href="https://www.instagram.com/setraapp/" target="_blank" rel="noopener" style="min-height:44px;margin:0 0 8px">📷 Síguenos en Instagram · @setraapp</a><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Los datos de ejercicio solo se guardan en tu teléfono.</span><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
     '<button class="btn texto recap-enlace" data-a="abrirRecap">Setra Recap (beta)</button></section></main>';
   return h;
 }
@@ -5448,7 +5448,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "db785ca0a2"; /*VERSION-APP*/
+const VERSION_APP = "b3e5118491"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
