@@ -3070,6 +3070,7 @@ function render(nuevaVista) {
   if (ui.edicion) ui.edicion.enfocar = false;
   if (foco) { try { foco.focus(); foco.select && foco.select(); } catch (e) {} }
   else if (focoAntes) { const b = app.querySelector(focoAntes); if (b && !capas.length) { try { b.focus({ preventScroll: true }); } catch (e) {} } }
+  try { if (ui.vista === "inicio" && AVISO.actual && !AVISO.mostrando) setTimeout(mostrarAviso, 600); } catch (e) {}   // novedad pendiente: al volver a Inicio
 }
 function pintarVista() {
   if (ui.vista === "rescate" || (!estado && P.ilegible())) return vRescate();
@@ -5621,7 +5622,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "ffd0afe612"; /*VERSION-APP*/
+const VERSION_APP = "d11c75adaf"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5669,6 +5670,95 @@ if (PWA.servida) {
   setTimeout(contarUso, 3000);
   window.addEventListener("online", contarUso);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") contarUso(); });
+}
+/* ═══ NOVEDADES REMOTAS («avisos») ═══
+   Un aviso a la vez, escrito en la Hoja «Avisos» del mismo Apps Script (?accion=aviso). Se consulta como mucho cada 6 h,
+   se guarda el último recibido (para mostrarlo aunque se abra sin señal) y se muestra UNA vez por id, solo en Inicio, sin
+   sesión en curso ni otra capa abierta. Todo texto del servidor se escapa y se recorta; el enlace solo puede ser https. */
+const AVISO_CLAVE = "rutina-gym-v1:aviso", AVISO_VISTOS = "rutina-gym-v1:avisos-vistos", AVISO_CHEQUEO = "rutina-gym-v1:aviso-chequeo";
+const AVISO = { actual: null, enCurso: false, mostrando: false };
+function avisoLeer(clave, defecto) { try { const v = JSON.parse(localStorage.getItem(clave)); return v == null ? defecto : v; } catch (e) { return defecto; } }
+function avisoGuardar(clave, v) { try { localStorage.setItem(clave, JSON.stringify(v)); } catch (e) {} }
+function avisoLimpio(o) {
+  if (!o || typeof o !== "object") return null;
+  const t = (v, max) => (typeof v === "string" || typeof v === "number" ? String(v).trim().slice(0, max) : "");
+  const a = { id: t(o.id, 40), titulo: t(o.titulo, 80), texto: t(o.texto, 600), boton: t(o.boton, 30), enlace: t(o.enlace, 300), sistema: t(o.sistema, 10).toLowerCase() };
+  if (!a.id || !a.titulo || !a.texto) return null;
+  if (!/^https:\/\/[^\s<>"']+$/i.test(a.enlace)) a.enlace = "";
+  return a;
+}
+function avisoSistemaOk(a) {
+  const so = ES_IOS ? "iphone" : /Android/i.test(navigator.userAgent) ? "android" : "otro";
+  return !a.sistema || a.sistema === "todos" || a.sistema === so;
+}
+/* Eventos del aviso («visto», «clic»): un GET sin respuesta, como mucho uno de cada tipo por aviso e instalación. Solo viaja
+   el id del aviso, el evento, el código aleatorio de la instalación (el mismo del conteo) y android/iphone/otro. */
+const AVISO_EVENTOS = "rutina-gym-v1:aviso-eventos";
+function avisoIdInstalacion() {
+  const prev = avisoLeer(CONTEO_CLAVE, {}) || {};
+  if (/^[0-9a-f]{16}$/.test(prev.id || "")) return prev.id;
+  const b = new Uint8Array(8); crypto.getRandomValues(b);
+  const id = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+  avisoGuardar(CONTEO_CLAVE, Object.assign({}, prev, { id }));
+  return id;
+}
+function avisoEvento(evento, aviso) {
+  try {
+    if (!PWA.servida || DEMO || typeof fetch !== "function") return;
+    if (location.hostname !== "marcespal.github.io" && avisoLeer("rutina-gym-v1:aviso-debug", false) !== true) return;
+    const clave = evento + ":" + aviso;
+    const hechos = avisoLeer(AVISO_EVENTOS, []);
+    if (!Array.isArray(hechos) || hechos.indexOf(clave) >= 0) return;
+    avisoGuardar(AVISO_EVENTOS, hechos.concat(clave).slice(-100));
+    const so = ES_IOS ? "iphone" : /Android/i.test(navigator.userAgent) ? "android" : "otro";
+    fetch(CONTEO_URL + "?accion=" + evento + "&aviso=" + encodeURIComponent(aviso) + "&id=" + avisoIdInstalacion() + "&so=" + so,
+      { mode: "no-cors", cache: "no-store", credentials: "omit", keepalive: true }).catch(() => {});
+  } catch (e) {}
+}
+function buscarAviso() {
+  try {
+    const depuracion = avisoLeer("rutina-gym-v1:aviso-debug", false) === true;
+    if (!PWA.servida || DEMO || (location.hostname !== "marcespal.github.io" && !depuracion) || AVISO.enCurso) return;
+    if (typeof fetch !== "function" || navigator.onLine === false) return;
+    if (Date.now() - (+avisoLeer(AVISO_CHEQUEO, 0) || 0) < 6 * 3600 * 1000) return;
+    AVISO.enCurso = true;
+    fetch(CONTEO_URL + "?accion=aviso", { cache: "no-store", credentials: "omit" })
+      .then((r) => r.json())
+      .then((j) => {
+        avisoGuardar(AVISO_CHEQUEO, Date.now());
+        AVISO.actual = avisoLimpio(j);
+        avisoGuardar(AVISO_CLAVE, AVISO.actual || {});
+        mostrarAviso();
+      })
+      .catch(() => {})
+      .finally(() => { AVISO.enCurso = false; });
+  } catch (e) { AVISO.enCurso = false; }
+}
+function mostrarAviso() {
+  try {
+    if (AVISO.mostrando || DEMO || !estado || ui.vista !== "inicio" || capas.length || L.sesionEnCurso(estado)) return;
+    const a = AVISO.actual;
+    if (!a || !avisoSistemaOk(a)) return;
+    const vistos = avisoLeer(AVISO_VISTOS, []);
+    if (Array.isArray(vistos) && vistos.indexOf(a.id) >= 0) return;
+    const ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return;
+    avisoGuardar(AVISO_VISTOS, (Array.isArray(vistos) ? vistos : []).concat(a.id).slice(-50));
+    AVISO.mostrando = true;
+    avisoEvento("visto", a.id);
+    preguntar(a.titulo,
+      '<p style="white-space:pre-line;margin:0">' + esc(a.texto) + "</p>" +
+      (a.enlace ? '<p style="margin:10px 0 0"><a href="' + esc(a.enlace) + '" data-aviso="' + esc(a.id) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent,inherit);text-decoration:underline">Ver más</a></p>' : ""),
+      [{ valor: true, texto: a.boton || "¡Entendido!", tono: "prim" }]).then((v) => { AVISO.mostrando = false; if (v === true) avisoEvento("clic", a.id); });
+  } catch (e) { AVISO.mostrando = false; }
+}
+document.addEventListener("click", (ev) => { const l = ev.target.closest && ev.target.closest("a[data-aviso]"); if (l) avisoEvento("clic", l.dataset.aviso); });
+if (PWA.servida && !DEMO) {
+  AVISO.actual = avisoLimpio(avisoLeer(AVISO_CLAVE, {}));
+  setTimeout(buscarAviso, 5000);
+  window.addEventListener("online", buscarAviso);
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") { buscarAviso(); setTimeout(mostrarAviso, 800); } });
+  setTimeout(mostrarAviso, 4000);
 }
 /* Repintar sin pisar lo que se está escribiendo ni antes de cargar los datos. */
 function repintarPwa() { if (estado && !document.querySelector("input:focus, textarea:focus")) render(); }
@@ -6112,7 +6202,7 @@ async function avisoMigracion() {
 const renderBase = render;
 render = function (nuevaVista) { renderBase(nuevaVista); if (ui.vista === "ajustes") pintarRespaldos(); };
 window.addEventListener("error", (ev) => { console.error(ev.error || ev.message); });
-window.Rutina = { L: L, P: P, ui: ui, PWA: PWA, estado: () => estado, render: () => render(true), dibujarPantallaRecap: dibujarPantallaRecap, imagenRecap: imagenRecap };   // para inspección y pruebas
+window.Rutina = { L: L, P: P, ui: ui, PWA: PWA, estado: () => estado, render: () => render(true), dibujarPantallaRecap: dibujarPantallaRecap, imagenRecap: imagenRecap, avisoEvento: avisoEvento, buscarAviso: buscarAviso, mostrarAviso: mostrarAviso, AVISO: AVISO };   // para inspección y pruebas
 iniciarPwa();
 arrancar(false);
 })();
