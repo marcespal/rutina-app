@@ -3620,7 +3620,7 @@ async function dibujarTarjetaMapa(t) {
 async function compartirImagen(blob, nombre, texto) {
   const archivo = typeof File === "function" ? new File([blob], nombre, { type: "image/png" }) : null;
   if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
-    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie\n#setra" });
+    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie\n#SetraApp #SerieASerie" });
   } else {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -5448,7 +5448,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva espera hasta que el usuario toca «Actualizar»: antes de recargar
    se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "da938660c8"; /*VERSION-APP*/
+const VERSION_APP = "d22edf79ad"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5657,7 +5657,7 @@ function precalentarCompartir() {
 function mensajeCompartir(obj, carga) {
   const n = obj.e.length;
   return "Te comparto mi rutina «" + obj.n + "» (" + n + (n === 1 ? " ejercicio" : " ejercicios") + ") para la app Setra:\n" + ENLACE_RUTINA + carga +
-    "\n\nSi usas iPhone o el enlace no abre la app: copia este mensaje y en Setra toca Rutinas → «Pegar rutina compartida».\n\n#setra";
+    "\n\nSi usas iPhone o el enlace no abre la app: copia este mensaje y en Setra toca Rutinas → «Pegar rutina compartida».\n\n#SetraApp #SerieASerie";
 }
 function capaCopiar(texto) {
   aviso("Copia este mensaje", "Mantén presionado el texto, selecciónalo todo, cópialo y envíalo." +
