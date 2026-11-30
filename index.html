@@ -1431,29 +1431,49 @@ function resumenSesion(estado, sesionId, ahora) {
 const COSAS = [
   /* chiste: la línea graciosa que acompaña (pantalla, imagen y texto al compartir). Pesos aproximados y redondos;
      los de ficción, con la cifra que dio su película o, si no hay cifra oficial, dicho como cálculo de fans. */
+  { peso: 12, uno: "un cóndor andino", varios: "cóndores andinos", icono: "🦅", chiste: "El ave más grande de los Andes… y tú sin despeinarte." },
   { peso: 19, uno: "el martillo de Thor", varios: "martillos de Thor", icono: "🔨", chiste: "Marvel dice que pesa 42,3 libras… pero solo si eres digno 😉" },
   { peso: 30, uno: "un perro grande", varios: "perros grandes", icono: "🐕", chiste: "Y sin que se dejara alzar." },
+  { peso: 41, uno: "la armadura Mark I de Iron Man", varios: "armaduras Mark I de Iron Man", icono: "🦾", chiste: "La de la cueva, hecha con chatarra. Tú con mancuernas." },
   { peso: 75, uno: "una persona", varios: "personas", icono: "🧍" },
+  { peso: 102, uno: "Superman", varios: "Superman", icono: "🦸", chiste: "Oficialmente 225 libras. Más liviano que su ego." },
   { peso: 110, uno: "un oso panda", varios: "osos panda", icono: "🐼", chiste: "Bambú no incluido." },
+  { peso: 113, uno: "la ropa con pesas de Goku", varios: "ropas con pesas de Goku", icono: "🥋", chiste: "Y tú ni con turbante." },
+  { peso: 115, uno: "un oso de anteojos", varios: "osos de anteojos", icono: "🐻", chiste: "Con lentes y todo. No se dio ni cuenta." },
+  { peso: 116, uno: "Piccolo", varios: "Piccolo", icono: "👽", chiste: "La guía oficial dice 116 kg. Sin contar la capa." },
+  { peso: 150, uno: "una llama", varios: "llamas", icono: "🦙", chiste: "Y no te escupió. Milagro." },
   { peso: 200, uno: "una moto", varios: "motos", icono: "🏍️" },
+  { peso: 200, uno: "un tapir andino", varios: "tapires andinos", icono: "🐗", chiste: "El ingeniero del páramo. Sin casco, eso sí." },
+  { peso: 200, uno: "un lobo marino de Galápagos", varios: "lobos marinos de Galápagos", icono: "🦭", chiste: "Ni se movió de la roca." },
+  { peso: 300, uno: "una tortuga de Galápagos", varios: "tortugas de Galápagos", icono: "🐢", chiste: "Más de 100 años de experiencia y aun así la alzaste." },
   { peso: 450, uno: "un piano de cola", varios: "pianos de cola", icono: "🎹", chiste: "Y sin desafinarlo." },
+  { peso: 470, uno: "Hulk", varios: "Hulk", icono: "💪", chiste: "Oficialmente 1.040 libras… en un día tranquilo. Enojado, ni la báscula se atreve." },
   { peso: 700, uno: "una vaca", varios: "vacas", icono: "🐄", chiste: "Ella ni se enteró." },
   { peso: 1300, uno: "un auto", varios: "autos", icono: "🚗", chiste: "Con el tanque lleno." },
+  { peso: 2150, uno: "Shenlong", varios: "Shenlong", icono: "🐲", chiste: "Cálculo de fans. Y no te cobró ni un deseo." },
   { peso: 2300, uno: "un rinoceronte", varios: "rinocerontes", icono: "🦏" },
   { peso: 4300, uno: "Optimus Prime", varios: "Optimus Prime", icono: "🤖", chiste: "Unas 4,3 toneladas según la película de 2007. El tráiler va aparte." },
   { peso: 6000, uno: "un elefante", varios: "elefantes", icono: "🐘", chiste: "Africano, adulto y de buen humor." },
   { peso: 6000, uno: "un mamut lanudo", varios: "mamuts lanudos", icono: "🦣", chiste: "Abrigo de piel incluido, según los paleontólogos." },
+  { peso: 6200, uno: "Goku a 100 veces la gravedad", varios: "Gokus a 100 veces la gravedad", icono: "🔥", chiste: "Cálculo de fans: 62 kg × 100. Kaio-sama estaría orgulloso." },
   { peso: 8000, uno: "un T-Rex", varios: "T-Rex", icono: "🦖", chiste: "Unas 8 toneladas según los paleontólogos. Y él con esos bracitos no habría podido." },
+  { peso: 10000, uno: "una chiva quiteña", varios: "chivas quiteñas", icono: "🎉", chiste: "Con banda de pueblo y canelazo incluidos." },
   { peso: 12000, uno: "un bus", varios: "buses", icono: "🚌", chiste: "Con chofer y todo." },
   { peso: 15000, uno: "un brontosaurio", varios: "brontosaurios", icono: "🦕", chiste: "Unas 15 toneladas, casi todas de cuello." },
+  { peso: 18000, uno: "un trolebús de Quito", varios: "trolebuses de Quito", icono: "🚎", chiste: "Hora pico, sin pasajeros. Ese milagro no lo ves todos los días." },
   { peso: 19000, uno: "un camión de bomberos", varios: "camiones de bomberos", icono: "🚒", chiste: "Con escalera y todo. La sirena corre por tu cuenta." },
   { peso: 20000, uno: "un dragón adulto", varios: "dragones adultos", icono: "🐉", chiste: "Cifra aproximada: ningún dragón se ha dejado pesar." },
-  { peso: 30000, uno: "una ballena jorobada", varios: "ballenas jorobadas", icono: "🐋" },
+  { peso: 20000, uno: "un contenedor de banano", varios: "contenedores de banano", icono: "🍌", chiste: "1.080 cajas listas para exportar. Ecuador te lo agradece." },
+  { peso: 30000, uno: "una ballena jorobada", varios: "ballenas jorobadas", icono: "🐋", chiste: "Las de Puerto López saltan; tú las levantas." },
   { peso: 42000, uno: "un avión", varios: "aviones", icono: "✈️" },
+  { peso: 50000, uno: "la locomotora 14 del tren", varios: "locomotoras Baldwin", icono: "🛤️", chiste: "La Baldwin de 1901. Silbato incluido, carbón aparte." },
   { peso: 60000, uno: "un tanque de guerra", varios: "tanques de guerra", icono: "🪖", chiste: "Unas 60 toneladas de blindaje. Menos mal que no había que empujarlo." },
+  { peso: 78000, uno: "el Megazord", varios: "Megazords", icono: "🦿", chiste: "Según la caja del juguete. ¡Es hora de morfosear!" },
   { peso: 100000, uno: "un King Kong joven", varios: "King Kong jóvenes", icono: "🦍", chiste: "Cálculo de fans: todavía le faltaba crecer. 🍌" },
   { peso: 120000, uno: "una locomotora", varios: "locomotoras", icono: "🚂", chiste: "Sin vagones, para no exagerar." },
+  { peso: 124000, uno: "la Virgen del Panecillo", varios: "Vírgenes del Panecillo", icono: "👼", chiste: "Unas 124 toneladas de aluminio cuidando Quito. Y tú, cuidando tu progreso." },
   { peso: 150000, uno: "una ballena azul", varios: "ballenas azules", icono: "🐳", chiste: "El animal más pesado que ha existido. Así, tal cual." },
+  { peso: 154000, uno: "el Dragonzord", varios: "Dragonzords", icono: "🦖", chiste: "También según la caja. La flauta va aparte." },
   /* Para las cifras del año (Recap). Boeing 747-400 vacío ≈ 178 t; Estatua de la Libertad ≈ 225 t (Servicio de
      Parques Nacionales de EE. UU.); Estación Espacial Internacional ≈ 420 t (NASA). */
   { peso: 180000, uno: "un Boeing 747", varios: "Boeing 747", icono: "🛫", chiste: "Vacío: los pasajeros y las maletas, otro día." },
@@ -1461,15 +1481,17 @@ const COSAS = [
   { peso: 420000, uno: "la Estación Espacial Internacional", varios: "estaciones espaciales", icono: "🛰️", chiste: "Unas 420 toneladas según la NASA. Allá arriba flota, pero aquí no vale." },
   /* parte: tan pesadas que se dicen en porcentaje («el 16 % de la Torre Eiffel»). Torre Eiffel ≈ 10.100 t (la propia
      torre); Godzilla: 90.000 t según la película de 2014. */
+  { peso: 1980000, parte: true, uno: "Gipsy Danger", icono: "🛡️", chiste: "Un jaeger entero. Sigue así y cancelas el apocalipsis." },
   { peso: 10100000, parte: true, uno: "la Torre Eiffel", icono: "🗼", chiste: "La torre entera pesa unas 10.100 toneladas. Un par de años más y te la llevas puesta." },
+  { peso: 35000000, parte: true, uno: "Ultraman", icono: "🌟", chiste: "35.000 toneladas oficiales. Tienes 3 minutos… para seguir entrenando." },
   { peso: 90000000, parte: true, uno: "Godzilla", icono: "🦎", chiste: "90.000 toneladas según la película de 2014. Paso a paso, que él tampoco creció en un día." }
 ];
 /** Semilla fija por cifra: la misma cifra elige siempre lo mismo (la tarjeta y su imagen coinciden), cifras
     distintas varían. */
 const semillaKilos = (k) => Math.imul(Math.round(k) + 7, 2654435761) >>> 0;
 /** Con qué comparar un total. Candidatas: las que caben de 1 a 4 veces (de 0,8 a 4,4 veces el peso) y las «parte» de
-    las que ya se levantó al menos el 2 % (redondeado; hasta el 60 %). Entre las 3 candidatas más pesadas se elige una con la
-    semilla, así una sesión de 5.000 kg puede ser un elefante, un mamut u Optimus Prime. Si ninguna cabe, la más
+    las que ya se levantó al menos el 2 % (redondeado; hasta el 60 %). Entre TODAS las candidatas se elige una con la
+    semilla (COSAS va ordenada por peso, así que el orden es estable), así una sesión de 5.000 kg puede ser un elefante, Optimus Prime o Goku a 100 g. Si ninguna cabe, la más
     grande que no queda muy por encima del total (lo de siempre). → { texto, icono, chiste } o null. */
 function equivalencia(kilos) {
   if (!(kilos >= COSAS[0].peso * 0.75)) return null;
@@ -1481,9 +1503,7 @@ function equivalencia(kilos) {
   }
   let el;
   if (cand.length) {
-    cand.sort((a, b) => b.c.peso - a.c.peso);
-    const top = cand.slice(0, 3);
-    el = top[semillaKilos(kilos) % top.length];
+    el = cand[semillaKilos(kilos) % cand.length];
   } else {
     const c = COSAS.filter((x) => !x.parte).reverse().find((x) => x.peso <= kilos * 1.25) || COSAS[0];
     el = { c: c, n: Math.max(1, Math.round(kilos / c.peso)) };
@@ -3600,7 +3620,7 @@ async function dibujarTarjetaMapa(t) {
 async function compartirImagen(blob, nombre, texto) {
   const archivo = typeof File === "function" ? new File([blob], nombre, { type: "image/png" }) : null;
   if (archivo && navigator.canShare && navigator.canShare({ files: [archivo] })) {
-    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie" });
+    await navigator.share({ files: [archivo], text: texto + "\n\n— Setra · Tu progreso, serie a serie\n#setra" });
   } else {
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
     document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
@@ -3961,11 +3981,17 @@ function dibujarFinalRecap(c, r, W, H, t, conPeso) {
   tarjetas.forEach((tj, i) => {
     const x = M + (i % 2) * (cw + 30), y = P.grid + Math.floor(i / 2) * (P.card + 20), a = tramo(t, 0.08 + i * 0.06);
     c.save(); c.globalAlpha = a; c.fillStyle = "rgba(255,255,255,0.10)"; pildoraCanvas(c, x, y, cw, P.card, 36); c.fill(); c.restore();
-    escribir(c, tj.e, x + 30, y + 56, { f: ["600", 32], color: RECAP_CLARO, a: a, ancho: cw - 60 });
-    if (tj.texto) escribir(c, tj.v, x + 30, y + 112, { f: ["800", 44], a: a, ancho: cw - 60, max: 2, inter: 50 });
-    else escribir(c, tj.v, x + 30, y + 130, { f: ["800", 66], a: a, ancho: cw - 60, encoger: true });
-    if (tj.s && !tj.texto) escribir(c, tj.s, x + 30, y + P.card - 32, { f: ["500", 30], color: RECAP_CLARO, a: a, ancho: cw - 60, max: 1 });
-    else if (tj.s) escribir(c, tj.s, x + 30, y + P.card - 26, { f: ["500", 30], color: RECAP_CLARO, a: a, ancho: cw - 60, max: 1 });
+    const wi = cw - 60, nl = (txt, f, tam) => { c.font = fuente(f, tam); return lineasTexto(c, txt, wi).length; };
+    escribir(c, tj.e, x + 30, y + 56, { f: ["600", 32], color: RECAP_CLARO, a: a, ancho: wi });
+    if (tj.texto) {       // el nombre se achica (44 → 38 → 32 px) hasta caber en 2 líneas; la nota va abajo sin pisarlo
+      let tam = 44; while (tam > 32 && nl(tj.v, "800", tam) > 2) tam -= 6;
+      escribir(c, tj.v, x + 30, y + 100, { f: ["800", tam], a: a, ancho: wi, max: 2, inter: tam + 6 });
+      if (tj.s) escribir(c, tj.s, x + 30, y + P.card - 20, { f: ["500", 30], color: RECAP_CLARO, a: a, ancho: wi, max: 1 });
+    } else {
+      const dos = tj.s && nl(tj.s, "500", 30) > 1;      // la comparación pasa a 2 líneas más chicas si no cabe en una
+      escribir(c, tj.v, x + 30, y + (dos ? 122 : 130), { f: ["800", 66], a: a, ancho: wi, encoger: true });
+      if (tj.s) escribir(c, tj.s, x + 30, dos ? y + P.card - 46 : y + P.card - 32, dos ? { f: ["500", 26], color: RECAP_CLARO, a: a, ancho: wi, max: 2, inter: 28 } : { f: ["500", 30], color: RECAP_CLARO, a: a, ancho: wi, max: 1 });
+    }
   });
   figurasRecap(c, M, P.mapTop, W - 2 * M, P.mapAlto, tramo(t, 0.3, 0.6), tramo(t, 0.25));
   escribir(c, r.mapa.titulo, W / 2, P.mapTit, { f: ["800", 60], a: tramo(t, 0.5), alin: "center", max: 1 });
@@ -5422,7 +5448,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva espera hasta que el usuario toca «Actualizar»: antes de recargar
    se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "5f564de837"; /*VERSION-APP*/
+const VERSION_APP = "da938660c8"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5631,7 +5657,7 @@ function precalentarCompartir() {
 function mensajeCompartir(obj, carga) {
   const n = obj.e.length;
   return "Te comparto mi rutina «" + obj.n + "» (" + n + (n === 1 ? " ejercicio" : " ejercicios") + ") para la app Setra:\n" + ENLACE_RUTINA + carga +
-    "\n\nSi usas iPhone o el enlace no abre la app: copia este mensaje y en Setra toca Rutinas → «Pegar rutina compartida».";
+    "\n\nSi usas iPhone o el enlace no abre la app: copia este mensaje y en Setra toca Rutinas → «Pegar rutina compartida».\n\n#setra";
 }
 function capaCopiar(texto) {
   aviso("Copia este mensaje", "Mantén presionado el texto, selecciónalo todo, cópialo y envíalo." +
