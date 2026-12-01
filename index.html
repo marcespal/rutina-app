@@ -5622,7 +5622,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "d11c75adaf"; /*VERSION-APP*/
+const VERSION_APP = "6921dc2658"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5672,7 +5672,7 @@ if (PWA.servida) {
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") contarUso(); });
 }
 /* ═══ NOVEDADES REMOTAS («avisos») ═══
-   Un aviso a la vez, escrito en la Hoja «Avisos» del mismo Apps Script (?accion=aviso). Se consulta como mucho cada 6 h,
+   Un aviso a la vez, escrito en la Hoja «Avisos» del mismo Apps Script (?accion=aviso). Se consulta como mucho cada 30 min,
    se guarda el último recibido (para mostrarlo aunque se abra sin señal) y se muestra UNA vez por id, solo en Inicio, sin
    sesión en curso ni otra capa abierta. Todo texto del servidor se escapa y se recorta; el enlace solo puede ser https. */
 const AVISO_CLAVE = "rutina-gym-v1:aviso", AVISO_VISTOS = "rutina-gym-v1:avisos-vistos", AVISO_CHEQUEO = "rutina-gym-v1:aviso-chequeo";
@@ -5720,7 +5720,7 @@ function buscarAviso() {
     const depuracion = avisoLeer("rutina-gym-v1:aviso-debug", false) === true;
     if (!PWA.servida || DEMO || (location.hostname !== "marcespal.github.io" && !depuracion) || AVISO.enCurso) return;
     if (typeof fetch !== "function" || navigator.onLine === false) return;
-    if (Date.now() - (+avisoLeer(AVISO_CHEQUEO, 0) || 0) < 6 * 3600 * 1000) return;
+    if (Date.now() - (+avisoLeer(AVISO_CHEQUEO, 0) || 0) < 30 * 60 * 1000) return;
     AVISO.enCurso = true;
     fetch(CONTEO_URL + "?accion=aviso", { cache: "no-store", credentials: "omit" })
       .then((r) => r.json())
