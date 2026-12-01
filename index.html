@@ -5674,7 +5674,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "8dcd7892bc"; /*VERSION-APP*/
+const VERSION_APP = "77e4f00418"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -6395,7 +6395,11 @@ function contextoGuia() {
   let tactilMac = false;
   try { tactilMac = !prueba && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1; } catch (e) {}
   const ipad = /iPad/.test(ua) || tactilMac, ios = /iPhone|iPod/.test(ua) || ipad;
-  const android = !ios && /Android/i.test(ua);
+  /* Tablets Android con «sitio de escritorio» (Chrome lo activa por defecto en pantallas grandes): el UA dice Linux/X11,
+     sin «Android». Si es táctil, se trata como Android. */
+  let tactilLinux = false;
+  try { tactilLinux = !prueba && !ios && /Linux|X11|CrOS/.test(ua) && navigator.maxTouchPoints > 1; } catch (e) {}
+  const android = !ios && (/Android/i.test(ua) || tactilLinux);
   const so = ios ? "ios" : android ? "android" : "otro";
   const apps = [["Messenger", /Messenger|Orca-Android/], ["Instagram", /Instagram/], ["Facebook", /FBAN|FBAV|FB_IAB|FB4A/], ["WhatsApp", /WhatsApp/],
     ["TikTok", /TikTok|musical_ly|BytedanceWebview/], ["LinkedIn", /LinkedInApp/], ["Snapchat", /Snapchat/], ["LINE", /\bLine\//]];
@@ -6492,7 +6496,7 @@ function refrescarGuia() {
 function mostrarGuiaSiToca() {
   try {
     if (GUIA.mostradaEnCarga || !guiaDisponible() || !estado || ui.vista === "rescate" || L.sesionEnCurso(estado)) return false;
-    if (!DEP_GUIA.v && (guiaPospuesta() || contextoGuia().tipo === "escritorio")) return false;
+    if (!DEP_GUIA.v && (guiaPospuesta() || (contextoGuia().tipo === "escritorio" && !PWA.aviso))) return false;
     if (capas.length) return false;
     GUIA.mostradaEnCarga = true;
     abrirGuia();
@@ -6528,7 +6532,8 @@ Object.assign(A, {
   tourVer() { iniciarTour(); }
 });
 if (PWA.servida && !DEMO) {
-  window.addEventListener("beforeinstallprompt", () => { setTimeout(refrescarGuia, 0); });
+  /* Si el navegador ofrece instalar, la guía sale aunque el equipo no parezca un teléfono (tablets, Chromebooks). */
+  window.addEventListener("beforeinstallprompt", () => { setTimeout(() => { refrescarGuia(); if (!guiaAbierta() && !GUIA.mostradaEnCarga && !guiaPospuesta()) mostrarGuiaSiToca(); }, 0); });
   window.addEventListener("appinstalled", () => {
     GUIA.listo = true; PWA.aviso = null;
     if (guiaAbierta()) refrescarGuia(); else toast("¡Listo! Ábrela desde el ícono");
