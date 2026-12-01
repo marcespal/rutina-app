@@ -2188,25 +2188,25 @@ function resumenDelMes(estado, mes, hoy) {
    Una rutina por día. Ejercicios: código base, o "c:<id>" del catálogo (se agrega como desde el catálogo).
    Series por ejercicio; el rango de reps es el del ejercicio (base o catálogo; si ya lo tengo, el mío). */
 const PROGRAMAS = [
-  { id: "full3", nombre: "Full body", dias: 3, texto: "Todo el cuerpo en cada sesión. Ideal para empezar o si tienes poco tiempo.", rutinas: [
-    { n: "Full body A", e: [["sentadilla", 3], ["banca", 3], ["remo_barra", 3], ["press_hombro", 2], ["curl_femoral", 2], ["crunch_polea", 2]] },
-    { n: "Full body B", e: [["rumano", 3], ["inclinado_manc", 3], ["jalon", 3], ["zancadas", 2], ["laterales", 3], ["ext_polea", 2]] },
-    { n: "Full body C", e: [["prensa", 3], ["militar", 3], ["remo_polea", 3], ["hip_thrust", 3], ["curl_manc", 2], ["elev_piernas", 2]] }] },
-  { id: "tp4", nombre: "Torso / Pierna", dias: 4, texto: "Torso y pierna alternados: cada músculo dos veces por semana.", rutinas: [
-    { n: "Torso A", e: [["banca", 4], ["remo_barra", 4], ["militar", 3], ["jalon", 3], ["curl_barra", 2], ["ext_polea", 2]] },
-    { n: "Pierna A", e: [["sentadilla", 4], ["rumano", 3], ["prensa", 3], ["curl_femoral", 3], ["talones", 4], ["crunch_polea", 3]] },
-    { n: "Torso B", e: [["inclinado_manc", 3], ["dominadas", 3], ["c:arnold-press", 3], ["remo_manc", 3], ["laterales", 3], ["martillo", 2], ["ext_cabeza", 2]] },
-    { n: "Pierna B", e: [["hip_thrust", 3], ["bulgara", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["talones", 4], ["elev_piernas", 3]] }] },
-  { id: "ppl3", nombre: "Push / Pull / Legs", dias: 3, texto: "Empuje, tirón y pierna, una vez por semana cada uno.", rutinas: [
-    { n: "Empuje", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
-    { n: "Tirón", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
+  { id: "full3", nombre: "Cuerpo completo", dias: 3, texto: "Trabajas todo el cuerpo en cada sesión. El mejor para empezar o si tienes poco tiempo.", rutinas: [
+    { n: "Cuerpo completo A", e: [["sentadilla", 3], ["banca", 3], ["remo_barra", 3], ["press_hombro", 2], ["curl_femoral", 2], ["crunch_polea", 2]] },
+    { n: "Cuerpo completo B", e: [["rumano", 3], ["inclinado_manc", 3], ["jalon", 3], ["zancadas", 2], ["laterales", 3], ["ext_polea", 2]] },
+    { n: "Cuerpo completo C", e: [["prensa", 3], ["militar", 3], ["remo_polea", 3], ["hip_thrust", 3], ["curl_manc", 2], ["elev_piernas", 2]] }] },
+  { id: "tp4", nombre: "Tren superior y tren inferior", dias: 4, texto: "Alternas tren superior y tren inferior: cada músculo dos veces por semana.", rutinas: [
+    { n: "Tren superior A", e: [["banca", 4], ["remo_barra", 4], ["militar", 3], ["jalon", 3], ["curl_barra", 2], ["ext_polea", 2]] },
+    { n: "Tren inferior A", e: [["sentadilla", 4], ["rumano", 3], ["prensa", 3], ["curl_femoral", 3], ["talones", 4], ["crunch_polea", 3]] },
+    { n: "Tren superior B", e: [["inclinado_manc", 3], ["dominadas", 3], ["c:arnold-press", 3], ["remo_manc", 3], ["laterales", 3], ["martillo", 2], ["ext_cabeza", 2]] },
+    { n: "Tren inferior B", e: [["hip_thrust", 3], ["bulgara", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["talones", 4], ["elev_piernas", 3]] }] },
+  { id: "ppl3", nombre: "Por grupos musculares · Principiante", dias: 3, texto: "Pecho, hombro y tríceps; espalda y bíceps; y pierna. Cada grupo una vez por semana.", rutinas: [
+    { n: "Pecho, hombro y tríceps", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
+    { n: "Espalda y bíceps", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
     { n: "Pierna", e: [["sentadilla", 4], ["rumano", 3], ["prensa", 3], ["curl_femoral", 3], ["talones", 4], ["crunch_polea", 3]] }] },
-  { id: "ppl6", nombre: "Push / Pull / Legs", dias: 6, texto: "Empuje, tirón y pierna dos veces por semana. Para quien ya tiene base.", rutinas: [
-    { n: "Empuje A", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
-    { n: "Tirón A", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
+  { id: "ppl6", nombre: "Por grupos musculares · Avanzado", dias: 6, texto: "Los mismos tres días, dos veces por semana. Para quien ya tiene base.", rutinas: [
+    { n: "Pecho, hombro y tríceps A", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
+    { n: "Espalda y bíceps A", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
     { n: "Pierna A", e: [["sentadilla", 4], ["rumano", 3], ["prensa", 3], ["curl_femoral", 3], ["talones", 4], ["crunch_polea", 3]] },
-    { n: "Empuje B", e: [["militar", 4], ["press_maquina", 3], ["c:db-fly", 3], ["laterales", 3], ["c:close-grip-bench-press", 3], ["frances", 2]] },
-    { n: "Tirón B", e: [["jalon", 3], ["c:t-bar-row", 3], ["remo_manc", 3], ["c:rear-delt-fly", 3], ["c:incline-db-curl", 3], ["martillo", 2]] },
+    { n: "Pecho, hombro y tríceps B", e: [["militar", 4], ["press_maquina", 3], ["c:db-fly", 3], ["laterales", 3], ["c:close-grip-bench-press", 3], ["frances", 2]] },
+    { n: "Espalda y bíceps B", e: [["jalon", 3], ["c:t-bar-row", 3], ["remo_manc", 3], ["c:rear-delt-fly", 3], ["c:incline-db-curl", 3], ["martillo", 2]] },
     { n: "Pierna B", e: [["peso_muerto", 3], ["bulgara", 3], ["hip_thrust", 3], ["c:seated-leg-curl", 3], ["ext_cuadriceps", 3], ["talones", 4]] }] }
 ];
 /** La rutina de un programa en el mismo formato que una compartida ya validada (así se reutiliza planCompartida). */
@@ -3154,7 +3154,7 @@ function tarjetaHoy(enCurso, activos) {
   }
   const rep = L.sesionParaRepetir(estado);
   return '<section class="tarjeta hoy col" aria-label="Entrenar hoy"><span class="kicker">Hoy</span><h2>¿Qué entrenas hoy?</h2><span class="pequeno tenue">' +
-    (rep ? "Repite tu última sesión, anota una libre o empieza con un programa listo." : "Empieza con un programa listo (Full body, Torso / Pierna o Push / Pull / Legs) o anota una sesión libre.") + "</span>" +
+    (rep ? "Repite tu última sesión, anota una libre o empieza con un programa listo." : "Empieza con un programa listo (Cuerpo completo, Tren superior / inferior o Por grupos musculares) o anota una sesión libre.") + "</span>" +
     (rep ? '<button class="btn prim grande" data-a="entrenar">Entrenar</button><button class="btn ancho" data-a="programas">Ver programas</button>'
       : '<button class="btn prim grande" data-a="programas">Ver programas</button><button class="btn ancho" data-a="empezar" data-modo="blanco">Sesión libre</button>') + "</section>";
 }
@@ -5402,7 +5402,7 @@ function vBienvenida() {
       (PWA.ios ? '<div class="nota"><div class="cuerpo"><b>No quites el ícono de Setra</b><span class="pequeno">En iPhone, quitarlo borra sus datos. Con un respaldo en Archivos o iCloud los recuperas con «Restaurar respaldo».</span></div></div>' : "");
     /* Cierre: cómo quieres empezar (antes «Empezar» y un aviso con miedo al desinstalar). */
     h += '<div class="col" style="gap:8px"><h2>¿Cómo quieres empezar?</h2>' +
-      '<button class="opcion prim" data-a="bvEmpezar" data-modo="programa"><span class="txt"><b style="font-size:17px">Programa listo</b><small>Full body, Torso / Pierna o Push / Pull / Legs</small></span>' + ic("der") + "</button>" +
+      '<button class="opcion prim" data-a="bvEmpezar" data-modo="programa"><span class="txt"><b style="font-size:17px">Programa listo</b><small>Cuerpo completo, Tren superior / inferior o Por grupos musculares</small></span>' + ic("der") + "</button>" +
       '<button class="opcion" data-a="bvEmpezar" data-modo="rutina"><span class="txt"><b style="font-size:17px">Mi rutina</b><small class="tenue">Arma la tuya con tus ejercicios</small></span>' + ic("der") + "</button>" +
       '<button class="opcion" data-a="bvEmpezar" data-modo="libre"><span class="txt"><b style="font-size:17px">Sesión libre</b><small class="tenue">Entrena ya y anota sobre la marcha</small></span>' + ic("der") + "</button></div>" +
       '<button class="btn texto ancho" data-a="bvFin">Solo mirar por ahora</button><button class="btn texto ancho" data-a="bvPaso" data-p="2">Atrás</button>';
@@ -5622,7 +5622,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "9bd7afdc9c"; /*VERSION-APP*/
+const VERSION_APP = "a9e6e6ae75"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
