@@ -422,6 +422,45 @@ svg.graf text{fill:var(--muted);font-size:10px;font-family:inherit}
 .opcion.prim{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .opcion .txt{flex:1 1 auto;display:flex;flex-direction:column;gap:2px;min-width:0}
 .opcion .txt small{font-size:13px;opacity:.85}
+/* Guía de instalación (hoja a pantalla completa) y recorrido de primeros pasos (2026-12-03) */
+.chip-instalar{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;background:var(--soft);border-color:transparent;color:var(--ink);font-weight:600}
+.dialogo.guia{position:fixed;inset:0;max-width:none;max-height:none;width:auto;margin:0;border-radius:0;padding:0;gap:0;overflow:hidden}
+.guia-cuerpo{flex:1 1 auto;overflow-y:auto;padding:24px 20px 16px;display:flex;flex-direction:column;gap:16px;max-width:520px;width:100%;margin:0 auto}
+.guia.flecha-arriba .guia-cuerpo{padding-top:84px}
+.guia-cab{display:flex;flex-direction:column;gap:8px}
+.guia-cab .simb{color:var(--accent);display:flex}
+.dialogo.guia .guia-cab h2{font-size:24px;line-height:1.2}
+.guia-cab p{color:var(--muted);font-size:15px;line-height:1.45;margin:0}
+.guia-pasos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.guia-pasos li{display:flex;gap:12px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:14px}
+.guia-pasos .n{flex:0 0 28px;height:28px;border-radius:50%;background:var(--accent);color:var(--on-accent);display:grid;place-items:center;font-weight:700;font-size:15px}
+.guia-pasos .t{flex:1 1 auto;min-width:0;font-size:16px;line-height:1.4;padding-top:2px}
+.guia-pasos .t .mini{display:block;margin-top:6px;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.guia-pasos .t .acc{display:block;margin-top:8px}
+.guia-listo{font-size:56px;line-height:1;text-align:center}
+.ic-compartir{display:inline-block;vertical-align:-4px;color:var(--enlace)}
+.guia-pie{flex:0 0 auto;padding:12px 20px calc(14px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg);display:flex;flex-direction:column;gap:6px;max-width:520px;width:100%;margin:0 auto}
+.guia.flecha-abajo .guia-pie{padding-bottom:calc(78px + env(safe-area-inset-bottom))}
+.guia-flecha{position:absolute;z-index:2;color:var(--accent);display:flex;flex-direction:column;align-items:center;gap:2px;pointer-events:none}
+.guia-flecha.arriba-der{top:4px;right:6px}
+.guia-flecha.abajo-centro{bottom:calc(4px + env(safe-area-inset-bottom));left:50%;transform:translateX(-50%)}
+.guia-flecha.abajo-der{bottom:calc(4px + env(safe-area-inset-bottom));right:6px}
+.guia-flecha svg{animation:guiaRebote 1.1s ease-in-out infinite;--d:8px}
+.guia-flecha.arriba-der svg{--d:-8px}
+.guia-flecha span{font-size:12px;font-weight:700;background:var(--accent);color:var(--on-accent);padding:3px 8px;border-radius:10px;white-space:nowrap}
+@keyframes guiaRebote{0%,100%{transform:translateY(0)}50%{transform:translateY(var(--d))}}
+.tour{position:fixed;inset:0;z-index:55}
+.tour-tapa{position:absolute;inset:0}
+.tour.sin-hueco .tour-tapa{background:rgba(5,9,17,.62)}
+.tour-hueco{position:absolute;border-radius:14px;box-shadow:0 0 0 200vmax rgba(5,9,17,.62);outline:2px solid var(--accent);outline-offset:2px;pointer-events:none;transition:top .25s,left .25s,width .25s,height .25s}
+.tour.sin-hueco .tour-hueco{display:none}
+.tour-burbuja{position:absolute;width:min(320px,calc(100vw - 24px));background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:14px 16px 8px;box-shadow:0 8px 28px rgba(0,0,0,.35);display:flex;flex-direction:column;gap:8px;transition:top .25s,left .25s}
+.tour-burbuja:focus{outline:none}
+.tour-cont{font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.tour-burbuja p{font-size:16px;line-height:1.4;margin:0}
+.tour-bot{display:flex;justify-content:flex-end;gap:8px}
+.tour-bot .btn{min-width:44px}
+@media (prefers-reduced-motion: reduce){.guia-flecha svg{animation:none}.tour-hueco,.tour-burbuja{transition:none}}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:60;background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;font-size:14px;font-weight:600;
   max-width:calc(100% - 32px);display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 .toast button{border:0;background:transparent;color:var(--bg);font-weight:700;text-decoration:underline;min-height:36px}
@@ -4855,13 +4894,14 @@ function vAjustes() {
     h += '<section class="tarjeta col"><h2>App</h2><span class="pequeno">' + (PWA.instalada ? "Instalada en este teléfono." : "Abierta en el navegador, sin instalar.") + " Versión " + esc(VERSION_APP) + ".</span>";
     if (PWA.nueva && PWA.avisar) h += '<button class="btn prim ancho" data-a="pwaActualizar">Actualizar a la versión nueva</button>';
     if (!PWA.instalada && PWA.aviso) h += '<button class="btn prim ancho" data-a="pwaInstalar">Instalar Setra</button>';
-    else if (!PWA.instalada) h += '<span class="mini tenue">' + (PWA.ios ? "Para instalarla: botón Compartir (cuadro con flecha) → «Agregar a pantalla de inicio»." : "Para instalarla: menú ⋮ de Chrome → «Instalar app» o «Agregar a la pantalla principal».") + "</span>";
+    if (guiaDisponible()) h += '<button class="chip chip-instalar" data-a="guiaAbrir">' + ICONO_INSTALAR + "Instalar app</button>";
     if (PWA.ios) h += '<span class="mini tenue"><b>Ojo:</b> en iPhone, si quitas el ícono de Setra se borran sus datos. Guarda respaldos en Archivos o iCloud.</span>';
     else h += '<span class="mini tenue"><b>Ojo:</b> si desinstalas la app o borras los datos del sitio en Chrome, se borran tus registros. Con un respaldo los recuperas.</span>';
     h += '<span class="mini tenue">Instalada, abre sin internet y el navegador cuida mejor sus datos. Actualizar no toca tus registros.</span></section>';
   } else if (!DEMO) {
     h += '<section class="tarjeta col"><h2>App</h2>' + notaSuelto() + "</section>";
   }
+  if (!DEMO) h += '<section class="tarjeta col"><h2>Primeros pasos</h2><span class="pequeno tenue">Un recorrido corto por Ejercicios, Rutinas, Entrenar y Progreso.</span><button class="btn ancho" data-a="tourVer">Ver la guía otra vez</button></section>';
   h += '<section class="tarjeta col" style="gap:12px"><h2>Constancia y progresión</h2><div class="campo"><span>Días habituales</span><div class="chips dias">' + L.DIAS_CORTOS.map((d, i) => '<button class="chip" data-a="diaHab" data-d="' + (i + 1) + '" aria-pressed="' + (aj.dias_habituales.indexOf(i + 1) >= 0) + '" aria-label="' + L.NOMBRES_DIA[i] + '">' + d + "</button>").join("") + "</div></div>" +
     ajusteNum("aviso_dias", "Aviso desde", aj.aviso_dias + " días habituales sin ir", "Sale en Inicio.") +
     ajusteNum("descarga_dias", "Descarga desde", aj.descarga_dias + " días corridos sin entrenar", "La sugerencia baja el peso al volver.") +
@@ -5421,7 +5461,7 @@ function vBienvenida() {
   }
   return h + "</main>";
 }
-function terminarBienvenida() { cambiar((d) => { d.perfil.bienvenida_hecha = true; }, true); ir("inicio", {}, true); revisarCompartida(); }
+function terminarBienvenida() { cambiar((d) => { d.perfil.bienvenida_hecha = true; }, true); ir("inicio", {}, true); revisarCompartida(); setTimeout(() => revisarTour(true), 500); }
 Object.assign(A, {
   bvNombre() {
     const n = (($("#bv-nombre") || {}).value || "").trim();
@@ -5634,7 +5674,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "c71f1ddfb9"; /*VERSION-APP*/
+const VERSION_APP = "8dcd7892bc"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5647,6 +5687,16 @@ const PWA = {
   instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false,
   detectada: 0, activada: false, avisar: false, reg: null, ultimaBusqueda: 0
 };
+/* Pruebas de la guía de instalación y del recorrido, SOLO en localhost/127.0.0.1 (en la app publicada no hace nada):
+   ?guia=ios|ipad|ios-chrome|ios-firefox|android|samsung|instagram|instagram-ios|whatsapp|facebook|tiktok|escritorio
+   simula ese navegador (y muestra la guía aunque se haya pospuesto); ?guia=instalada simula la app instalada. */
+const DEP_GUIA = (() => {
+  try {
+    if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) return {};
+    const v = new URLSearchParams(location.search).get("guia");
+    return v && /^[a-z-]{2,20}$/.test(v) ? { v: v, instalada: v === "instalada" } : {};
+  } catch (e) { return {}; }
+})();
 /* ═══ ESTADÍSTICAS ANÓNIMAS (viajan con el conteo diario, mismo GET) ═══
    Solo conteos, marcas y categorías: nunca nombre, peso corporal, kilos, nombres de rutinas ni texto libre. Contadores de uso
    desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
@@ -5730,6 +5780,8 @@ function statsParams() {
   p.pa = paisDeZona();
   const fg = estado && estado.perfil ? estado.perfil.figura : null;
   p.ge = fg === "hombre" ? "h" : fg === "mujer" ? "m" : "nd";
+  p.gi = o.gi ? 1 : 0;                                   // se mostró la guía de instalación
+  p.tu = o.tu === 1 || o.tu === 2 ? o.tu : 0;            // recorrido: 1 completo, 2 saltado
   return { p, enviados };
 }
 /* Errores de JavaScript: solo se cuenta (y la pantalla), nunca el mensaje. */
@@ -5840,7 +5892,7 @@ function buscarAviso() {
 }
 function mostrarAviso() {
   try {
-    if (AVISO.mostrando || DEMO || !estado || ui.vista !== "inicio" || capas.length || L.sesionEnCurso(estado)) return;
+    if (AVISO.mostrando || DEMO || !estado || ui.vista !== "inicio" || capas.length || TOUR.activo || L.sesionEnCurso(estado)) return;
     const a = AVISO.actual;
     if (!a || !avisoSistemaOk(a)) return;
     const vistos = avisoLeer(AVISO_VISTOS, []);
@@ -5872,7 +5924,7 @@ if (PWA.servida && !DEMO) {
 /* Repintar sin pisar lo que se está escribiendo ni antes de cargar los datos. */
 function repintarPwa() { if (estado && !document.querySelector("input:focus, textarea:focus")) render(); }
 function verInstalada() {
-  try { PWA.instalada = matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true; }
+  try { PWA.instalada = DEP_GUIA.instalada === true || matchMedia("(display-mode: standalone)").matches || matchMedia("(display-mode: minimal-ui)").matches || navigator.standalone === true; }
   catch (e) { PWA.instalada = false; }
 }
 /* Abierta como archivo suelto (desde Archivos: content://, file://): funciona, pero sus datos viven en
@@ -5887,8 +5939,8 @@ function avisosPwa() {
   if (!PWA.servida) return DEMO ? "" : notaSuelto();
   let h = "";
   if (PWA.nueva && PWA.avisar) h += '<div class="nota suave"><div class="cuerpo"><b>Hay una versión nueva de Setra</b><span class="pequeno">Actualizar no toca tus registros.</span><div class="acciones"><button class="btn prim" data-a="pwaActualizar">Actualizar</button></div></div></div>';
-  if (!PWA.instalada && PWA.ios && !ui.ocultarInstalar) h += '<div class="nota suave"><div class="cuerpo"><b>Instala Setra en tu iPhone</b><span class="pequeno">Toca <b>Compartir</b> (el cuadro con la flecha hacia arriba) y luego «Agregar a pantalla de inicio». Instalada abre sin internet y el iPhone no borra sus datos por dejar de usarla. Instálala antes de empezar: lo que anotes en el navegador no pasa a la app instalada.</span></div><button class="icono" data-a="ocultarInstalar" aria-label="Ocultar">' + ic("x", 18) + "</button></div>";
-  if (!PWA.instalada && PWA.aviso && !ui.ocultarInstalar) h += '<div class="nota suave"><div class="cuerpo"><b>Instala Setra</b><span class="pequeno">Queda con su ícono, abre sin internet y Chrome cuida mejor tus datos.</span><div class="acciones"><button class="btn prim" data-a="pwaInstalar">Instalar</button></div></div><button class="icono" data-a="ocultarInstalar" aria-label="Ocultar">' + ic("x", 18) + "</button></div>";
+  /* Sin instalar: chip fijo que abre la guía de instalación (reemplaza las notas de iPhone y de Chrome, 2026-12-03). */
+  if (guiaDisponible()) h += '<button class="chip chip-instalar" data-a="guiaAbrir">' + ICONO_INSTALAR + "Instalar app</button>";
   return h;
 }
 function iniciarPwa() {
@@ -6295,6 +6347,7 @@ async function arrancar(robar) {
   if (darBienvenida) { ui.paso = 1; ir("bienvenida", {}, true); }
   else if (enCurso && ui.vista !== "rescate") ir("sesion", { id: enCurso.id }); else render(true);
   quitarArranque(ui.vista === "rescate");      // rescate: sin esperar el mínimo
+  if (!DEMO) setTimeout(() => { if (!mostrarGuiaSiToca()) revisarTour(false); }, 1900);   // tras la pantalla de inicio
   avisoMigracion();
   revisarCompartida();
   await pedirPersistencia();
@@ -6311,9 +6364,316 @@ async function avisoMigracion() {
 }
 /* Repintar Ajustes trae los respaldos internos (asíncrono). */
 const renderBase = render;
-render = function (nuevaVista) { renderBase(nuevaVista); if (ui.vista === "ajustes") pintarRespaldos(); };
+render = function (nuevaVista) { renderBase(nuevaVista); if (ui.vista === "ajustes") pintarRespaldos(); if (ui.vista === "sesion") revisarTip(); };
 window.addEventListener("error", (ev) => { console.error(ev.error || ev.message); });
 window.Rutina = { L: L, P: P, ui: ui, PWA: PWA, estado: () => estado, render: () => render(true), dibujarPantallaRecap: dibujarPantallaRecap, imagenRecap: imagenRecap, avisoEvento: avisoEvento, buscarAviso: buscarAviso, contarUso: contarUso, statsParams: statsParams, statSumar: statSumar, paisDeZona: paisDeZona, mostrarAviso: mostrarAviso, AVISO: AVISO };   // para inspección y pruebas
+/* ═══ GUÍA DE INSTALACIÓN (2026-12-03) ═══
+   Abierta en el navegador sin instalar: hoja a pantalla completa con los pasos según dónde se abrió (navegador dentro de
+   Instagram/WhatsApp/…, Chrome o Samsung en Android, Safari u otro navegador en iPhone/iPad, computadora). «Usar sin
+   instalar» la pospone 3 días; mientras no esté instalada, Inicio y Ajustes muestran el chip «Instalar app». Nunca en
+   demos, instalada ni como archivo suelto (ahí sigue notaSuelto). */
+const GUIA_CLAVE = "rutina-gym-v1:guia-instalar", GUIA_DIAS = 3;
+const GUIA = { mostradaEnCarga: false, listo: false };
+const ICONO_INSTALAR = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></svg>';
+const ICONO_COMPARTIR = '<svg class="ic-compartir" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-label="Compartir" role="img"><path d="M12 15V3M7.5 7.5L12 3l4.5 4.5M6 10H5v11h14V10h-1"/></svg>';
+const UA_PRUEBA = (() => {
+  const ios = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko)";
+  const and = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko)";
+  return { ios: ios + " Version/17.5 Mobile/15E148 Safari/604.1", ipad: ios.replace("iPhone; CPU iPhone OS", "iPad; CPU OS") + " Version/17.5 Mobile/15E148 Safari/604.1",
+    "ios-chrome": ios + " CriOS/126.0.6478.54 Mobile/15E148 Safari/604.1", "ios-firefox": ios + " FxiOS/127.0 Mobile/15E148 Safari/605.1.15",
+    android: and + " Chrome/126.0.0.0 Mobile Safari/537.36", samsung: and + " SamsungBrowser/25.0 Chrome/121.0.0.0 Mobile Safari/537.36",
+    instagram: and.replace(")", "; wv)") + " Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36 Instagram 330.0.0.40.92 Android",
+    "instagram-ios": ios + " Mobile/15E148 Instagram 330.0.2.19.92", whatsapp: and.replace(")", "; wv)") + " Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36 WhatsApp/2.24",
+    facebook: and.replace(")", "; wv)") + " Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36 [FB_IAB/FB4A;FBAV/470.0.0.0;]",
+    tiktok: and.replace(")", "; wv)") + " Version/4.0 Chrome/126.0.0.0 Mobile Safari/537.36 musical_ly_2023 BytedanceWebview/d8a21c6",
+    escritorio: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36" };
+})();
+/** Dónde está abierta: { tipo: inapp|android|ios|escritorio, so, app, nav, ipad }. Por userAgent (no hay otra forma). */
+function contextoGuia() {
+  const prueba = DEP_GUIA.v && UA_PRUEBA[DEP_GUIA.v];
+  const ua = prueba || navigator.userAgent || "";
+  let tactilMac = false;
+  try { tactilMac = !prueba && navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1; } catch (e) {}
+  const ipad = /iPad/.test(ua) || tactilMac, ios = /iPhone|iPod/.test(ua) || ipad;
+  const android = !ios && /Android/i.test(ua);
+  const so = ios ? "ios" : android ? "android" : "otro";
+  const apps = [["Messenger", /Messenger|Orca-Android/], ["Instagram", /Instagram/], ["Facebook", /FBAN|FBAV|FB_IAB|FB4A/], ["WhatsApp", /WhatsApp/],
+    ["TikTok", /TikTok|musical_ly|BytedanceWebview/], ["LinkedIn", /LinkedInApp/], ["Snapchat", /Snapchat/], ["LINE", /\bLine\//]];
+  const hit = apps.find((x) => x[1].test(ua));
+  if (hit || (android && /; wv\)/.test(ua))) return { tipo: "inapp", so, app: hit ? hit[0] : "", ipad };
+  if (ios) return { tipo: "ios", so, ipad, nav: /CriOS/.test(ua) ? "chrome" : /FxiOS/.test(ua) ? "firefox" : /EdgiOS/.test(ua) ? "edge" : "safari" };
+  if (android) return { tipo: "android", so, nav: /SamsungBrowser/.test(ua) ? "samsung" : /Firefox/.test(ua) ? "firefox" : /EdgA/.test(ua) ? "edge" : "chrome" };
+  return { tipo: "escritorio", so };
+}
+/** Se puede instalar desde aquí: servida por http(s), sin instalar y fuera de las demos. */
+function guiaDisponible() { verInstalada(); return PWA.servida && !DEMO && !PWA.instalada; }
+function guiaPospuesta() { try { return Date.now() < (+localStorage.getItem(GUIA_CLAVE) || 0); } catch (e) { return false; } }
+function flechaGuia(pos, texto) {
+  const arriba = pos === "arriba-der";
+  const svg = '<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="' +
+    (arriba ? "M17 19L17 5M11 11l6-6 6 6" : "M12 3v16M6 13l6 6 6-6") + '"/></svg>';
+  return '<div class="guia-flecha ' + pos + '" aria-hidden="true">' + (arriba ? svg + "<span>" + texto + "</span>" : "<span>" + texto + "</span>" + svg) + "</div>";
+}
+function pasosGuia(lista) {
+  return '<ol class="guia-pasos">' + lista.map((t, i) => '<li><span class="n" aria-hidden="true">' + (i + 1) + '</span><span class="t"><span class="sr">Paso ' + (i + 1) + ": </span>" + t + "</span></li>").join("") + "</ol>";
+}
+function guiaHtml() {
+  const c = contextoGuia(), url = esc(URL_INSTALAR.replace(/^https:\/\//, "").replace(/\/$/, ""));
+  const copiar = '<button class="btn" data-a="guiaCopiar">Copiar enlace</button>';
+  const sin = '<button class="btn texto ancho" data-a="guiaSinInstalar" data-capa="{capa}">Usar sin instalar</button>';
+  const cerrar = (t) => '<button class="btn prim grande" data-a="cerrarCapa" data-capa="{capa}">' + (t || "Entendido") + "</button>";
+  let titulo = "Instala Setra", sub = "Queda con su ícono, abre sin internet y tus datos quedan mejor protegidos.", pasos = [], prim = cerrar(), flecha = "", pos = "";
+  if (GUIA.listo) {
+    return '<div class="guia-cuerpo"><div class="guia-listo" aria-hidden="true">✓</div><div class="guia-cab" style="text-align:center"><h2>¡Listo! Ábrela desde el ícono</h2><p>Setra quedó en tu pantalla de inicio. Ya puedes cerrar esta pestaña.</p></div></div><div class="guia-pie">' + cerrar("Cerrar") + "</div>";
+  }
+  if (c.tipo === "inapp") {
+    titulo = "Para instalar Setra, ábrela en tu navegador";
+    sub = "Estás dentro de " + (c.app ? esc(c.app) : "otra app") + ": desde aquí no se puede instalar y lo que anotes podría perderse.";
+    const nav = c.so === "android" ? "Chrome" : "Safari";
+    pasos = [
+      "Toca el menú <b>" + (c.so === "ios" ? "⋯" : "⋮") + "</b> arriba a la derecha.",
+      c.so === "android" ? "Elige <b>«Abrir en Chrome»</b> (o «Abrir en el navegador»)." : "Elige <b>«Abrir en Safari»</b> o «Abrir en el navegador».",
+      "Ya en " + nav + ", sigue los pasos para instalar.",
+      "¿No aparece esa opción? Copia el enlace y pégalo en " + nav + '.<span class="acc">' + copiar + '</span><span class="mini">' + url + "</span>"
+    ];
+    pos = "arriba-der"; flecha = flechaGuia(pos, c.so === "android" ? "Abrir en Chrome" : "Abrir en Safari");
+    prim = c.so === "android"
+      ? '<a class="btn prim grande" href="intent://' + URL_INSTALAR.replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>'
+      : '<button class="btn prim grande" data-a="guiaCopiar">Copiar enlace</button>';
+  } else if (c.tipo === "android") {
+    const sam = c.nav === "samsung";
+    if (PWA.aviso) {
+      pasos = ["Toca <b>«Instalar Setra»</b> aquí abajo.", "Confirma <b>«Instalar»</b>.", "Ábrela desde su ícono en la pantalla de inicio."];
+      prim = '<button class="btn prim grande" data-a="guiaInstalar">Instalar Setra</button>';
+    } else {
+      pasos = [sam ? "Toca el menú <b>≡</b> abajo a la derecha." : "Toca el menú <b>⋮</b> arriba a la derecha.",
+        sam ? "Elige <b>«Agregar página a»</b> → <b>«Pantalla de inicio»</b>." : "Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.",
+        "Confirma y ábrela desde su ícono."];
+      pos = sam ? "abajo-der" : "arriba-der"; flecha = flechaGuia(pos, sam ? "Menú ≡" : "Menú ⋮");
+    }
+  } else if (c.tipo === "ios") {
+    const safari = c.nav === "safari", arriba = !safari || c.ipad;
+    pasos = [
+      safari ? "Toca <b>Compartir</b> " + ICONO_COMPARTIR + (c.ipad ? " arriba a la derecha." : " en la barra de abajo, al centro.") + '<span class="mini">¿No lo ves? Toca ⋯ y luego Compartir.</span>'
+        : c.nav === "chrome" ? "Toca <b>Compartir</b> " + ICONO_COMPARTIR + " arriba a la derecha, junto a la dirección." : "Abre el menú del navegador y toca <b>Compartir</b> " + ICONO_COMPARTIR + ".",
+      "Desliza y elige <b>«Agregar a pantalla de inicio»</b>.",
+      "Toca <b>«Agregar»</b>.",
+      "Abre Setra desde su ícono.<span class=\"mini\">Instálala antes de anotar: en iPhone la app instalada no ve lo anotado en el navegador.</span>"
+    ];
+    pos = arriba ? "arriba-der" : "abajo-centro"; flecha = flechaGuia(pos, "Compartir");
+  } else {
+    titulo = "Setra es para tu teléfono";
+    sub = "Abre " + url + " en el teléfono e instálala desde allí.";
+    pasos = PWA.aviso ? ["Si quieres tenerla también aquí, toca <b>«Instalar Setra»</b>."] : ["En la computadora: Chrome o Edge muestran un ícono de instalar en la barra de direcciones."];
+    pasos.push('Para el teléfono, copia el enlace y envíatelo.<span class="acc">' + copiar + "</span>");
+    if (PWA.aviso) prim = '<button class="btn prim grande" data-a="guiaInstalar">Instalar Setra</button>';
+  }
+  return flecha + '<div class="guia-cuerpo"><div class="guia-cab"><span class="simb" aria-hidden="true">' + usoSimbolo(40) +
+    '</span><h2 id="guia-tit">' + titulo + "</h2><p>" + sub + "</p></div>" + pasosGuia(pasos) + '</div><div class="guia-pie">' + prim + sin + "</div>";
+}
+/** Clase de la hoja según la flecha (para dejarle sitio arriba o abajo). */
+function claseGuia(html) { return "guia" + (html.indexOf("guia-flecha arriba") >= 0 ? " flecha-arriba" : html.indexOf("guia-flecha abajo") >= 0 ? " flecha-abajo" : ""); }
+function guiaAbierta() { return capas.find((x) => /^guia/.test(x.clase || "")); }
+function abrirGuia() {
+  if (guiaAbierta()) return;
+  const html = guiaHtml();
+  abrirCapa("dialogo", html, () => { setTimeout(() => revisarTour(false), 300); }, claseGuia(html));
+  try { const o = statsLeer(); if (!o.gi) { o.gi = 1; statsGuardar(o); } } catch (e) {}
+}
+function refrescarGuia() {
+  const c = guiaAbierta();
+  if (!c) return;
+  c.html = guiaHtml(); c.clase = claseGuia(c.html);
+  pintarCapas();
+  const sec = document.querySelector('[data-capa="' + c.id + '"] section');
+  if (sec) { try { sec.focus({ preventScroll: true }); } catch (e) {} }
+}
+/** Al abrir: la guía sale sola si corresponde (no en computadora salvo prueba, no con sesión en curso). */
+function mostrarGuiaSiToca() {
+  try {
+    if (GUIA.mostradaEnCarga || !guiaDisponible() || !estado || ui.vista === "rescate" || L.sesionEnCurso(estado)) return false;
+    if (!DEP_GUIA.v && (guiaPospuesta() || contextoGuia().tipo === "escritorio")) return false;
+    if (capas.length) return false;
+    GUIA.mostradaEnCarga = true;
+    abrirGuia();
+    return true;
+  } catch (e) { return false; }
+}
+async function copiarEnlace() {
+  let ok = false;
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(URL_INSTALAR); ok = true; } } catch (e) {}
+  if (!ok) {
+    try {
+      const t = document.createElement("textarea"); t.value = URL_INSTALAR; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+      document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove();
+    } catch (e) { ok = false; }
+  }
+  const so = contextoGuia().so;
+  toast(ok ? "Enlace copiado: pégalo en " + (so === "ios" ? "Safari" : so === "android" ? "Chrome" : "Chrome/Safari") : "No se pudo copiar: " + URL_INSTALAR);
+}
+Object.assign(A, {
+  guiaAbrir() { GUIA.listo = false; abrirGuia(); },
+  guiaCopiar() { return copiarEnlace(); },
+  guiaSinInstalar(el) {
+    try { localStorage.setItem(GUIA_CLAVE, String(Date.now() + GUIA_DIAS * 864e5)); } catch (e) {}
+    cerrarCapa(el.dataset.capa, null);
+  },
+  async guiaInstalar() {
+    const ev = PWA.aviso;
+    if (!ev) { refrescarGuia(); return; }
+    PWA.aviso = null;
+    try { ev.prompt(); const r = await ev.userChoice; if (r && r.outcome !== "accepted") toast("Puedes instalarla después con «Instalar app»"); } catch (e) {}
+    refrescarGuia();
+  },
+  tourVer() { iniciarTour(); }
+});
+if (PWA.servida && !DEMO) {
+  window.addEventListener("beforeinstallprompt", () => { setTimeout(refrescarGuia, 0); });
+  window.addEventListener("appinstalled", () => {
+    GUIA.listo = true; PWA.aviso = null;
+    if (guiaAbierta()) refrescarGuia(); else toast("¡Listo! Ábrela desde el ícono");
+  });
+}
+
+/* ═══ RECORRIDO DE PRIMEROS PASOS (2026-12-03) ═══
+   Una vez: al terminar la bienvenida, la primera vez instalada o la primera vez sin rutinas; nunca si ya hay sesiones
+   (queda en Ajustes → «Ver la guía otra vez»). Hueco sobre el elemento real + burbuja; cambia de pestaña solo.
+   Escape = Saltar. Además, en la PRIMERA sesión, un consejo único sobre el primer ✓. */
+const TOUR_CLAVE = "rutina-gym-v1:tour", TIP_CLAVE = "rutina-gym-v1:tip-ok";
+const TOUR = { activo: false, modo: "", paso: 0, raiz: null, t: null, volverA: null };
+const irSiHace = (v) => { if (ui.vista !== v) ir(v); else render(); };
+const PASOS_TOUR = [
+  { prep: () => { ui.tabEj = "ejercicios"; irSiHace("ejercicios"); }, sel: ['.nav [data-v="ejercicios"]'], texto: "Aquí están todos tus ejercicios, con su técnica e imagen." },
+  { prep: () => { ui.tabEj = "rutinas"; irSiHace("ejercicios"); }, sel: ['.vista [data-a="programas"]', '.vista [data-a="editarRutina"][data-id=""]'], texto: "Elige un programa listo o crea tu propia rutina." },
+  { prep: () => irSiHace("inicio"), sel: ['.tarjeta.hoy [data-a="entrenar"]', ".tarjeta.hoy"],
+    texto: () => ($('.tarjeta.hoy [data-a="entrenar"]') ? "En el gym, toca Entrenar y elige tu rutina." : "En el gym, empieza aquí: elige tu rutina o un programa listo.") },
+  { prep: () => irSiHace("inicio"), sel: ['.nav [data-v="progreso"]'], texto: "Aquí ves tus kilos, músculos trabajados y logros." },
+  { prep: () => {}, sel: [], texto: "¡Listo! Tu primera sesión te enseña el resto: marca cada serie con ✓.", boton: "Empezar" }
+];
+function leerLocal(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
+function guardarLocal(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+const sesionesTerminadas = () => (estado && Array.isArray(estado.sesiones) ? estado.sesiones.filter((x) => x && x.terminada_en != null).length : 0);
+/** ¿Toca el recorrido ahora? trasBienvenida: recién terminada la bienvenida. */
+function revisarTour(trasBienvenida) {
+  try {
+    if (DEMO || TOUR.activo || !estado || !estado.perfil || !estado.perfil.bienvenida_hecha || leerLocal(TOUR_CLAVE)) return;
+    if (capas.length || visor.abierto || ui.vista !== "inicio" || L.sesionEnCurso(estado) || sesionesTerminadas()) return;
+    verInstalada();
+    if (trasBienvenida || PWA.instalada || !(estado.rutinas || []).length) iniciarTour();
+  } catch (e) { /* el recorrido nunca debe romper la app */ }
+}
+function iniciarTour() {
+  if (DEMO || TOUR.activo || !estado) return;
+  capas.slice().forEach((c) => cerrarCapa(c.id, null));
+  TOUR.modo = "tour"; TOUR.paso = 0; TOUR.volverA = null;
+  abrirTourCapa();
+  pasoTour();
+}
+function abrirTourCapa() {
+  TOUR.activo = true;
+  const r = document.createElement("div");
+  r.className = "tour"; r.id = "tour";
+  r.innerHTML = '<div class="tour-tapa"></div><div class="tour-hueco"></div><div class="tour-burbuja" role="dialog" aria-modal="true" aria-labelledby="tour-txt" tabindex="-1">' +
+    '<span class="tour-cont" id="tour-cont"></span><p id="tour-txt"></p><div class="tour-bot"></div></div>';
+  document.body.appendChild(r);
+  TOUR.raiz = r;
+  const app = $("#app"); if (app) app.inert = true;
+  r.addEventListener("click", (ev) => {
+    const b = ev.target.closest("[data-t]");
+    if (!b) return;
+    if (b.dataset.t === "sig") { if (TOUR.modo === "tour" && TOUR.paso < PASOS_TOUR.length - 1) { TOUR.paso++; pasoTour(); } else terminarTour(TOUR.modo === "tour" ? 1 : 0); }
+    else terminarTour(2);
+  });
+  window.addEventListener("resize", ubicarTour);
+  window.addEventListener("scroll", ubicarTour, true);
+  TOUR.t = setInterval(ubicarTour, 400);          // la vista se repinta: el elemento se busca de nuevo
+}
+function objetivoTour() {
+  if (TOUR.modo === "tip") return $(".tarjeta .ok[data-a=\"ok\"]") || $('[data-a="ok"]');
+  const p = PASOS_TOUR[TOUR.paso];
+  for (const s of p.sel) { const el = $(s); if (el && el.getClientRects().length) return el; }
+  return null;
+}
+function pasoTour() {
+  const p = PASOS_TOUR[TOUR.paso], r = TOUR.raiz;
+  try { p.prep(); } catch (e) {}
+  const el = objetivoTour();
+  if (el) { const b = el.getBoundingClientRect(); if (b.top < 0 || b.bottom > innerHeight) { try { el.scrollIntoView({ block: "center" }); } catch (e) {} } }
+  const ultimo = TOUR.paso === PASOS_TOUR.length - 1;
+  r.querySelector("#tour-cont").textContent = (TOUR.paso + 1) + " de " + PASOS_TOUR.length;
+  r.querySelector("#tour-txt").textContent = typeof p.texto === "function" ? p.texto() : p.texto;
+  r.querySelector(".tour-bot").innerHTML = (ultimo ? "" : '<button class="btn texto" data-t="saltar">Saltar</button>') +
+    '<button class="btn prim" data-t="sig">' + (p.boton || "Siguiente") + "</button>";
+  ubicarTour();
+  const bur = r.querySelector(".tour-burbuja");
+  try { bur.focus({ preventScroll: true }); } catch (e) {}
+}
+function ubicarTour() {
+  const r = TOUR.raiz;
+  if (!r) return;
+  const el = objetivoTour(), hueco = r.querySelector(".tour-hueco"), bur = r.querySelector(".tour-burbuja");
+  const vw = document.documentElement.clientWidth || innerWidth, vh = innerHeight, m = 12;
+  const w = bur.offsetWidth, h = bur.offsetHeight;
+  const sinObjetivo = !el || (TOUR.modo === "tour" && !PASOS_TOUR[TOUR.paso].sel.length);
+  r.classList.toggle("sin-hueco", sinObjetivo);
+  if (sinObjetivo) { bur.style.left = Math.max(m, (vw - w) / 2) + "px"; bur.style.top = Math.max(m, (vh - h) / 2) + "px"; return; }
+  const b = el.getBoundingClientRect(), pad = 6;
+  const top = Math.max(2, b.top - pad), left = Math.max(2, b.left - pad);
+  const bottom = Math.min(vh - 2, b.bottom + pad), right = Math.min(vw - 2, b.right + pad);
+  Object.assign(hueco.style, { top: top + "px", left: left + "px", width: Math.max(0, right - left) + "px", height: Math.max(0, bottom - top) + "px" });
+  let y = vh - bottom >= h + m + 8 ? bottom + 10 : top - h - 10;
+  if (y < m) y = Math.min(vh - h - m, bottom + 10);
+  y = Math.max(m, Math.min(vh - h - m, y));
+  const x = Math.max(m, Math.min(vw - w - m, (b.left + b.right) / 2 - w / 2));
+  bur.style.left = x + "px"; bur.style.top = y + "px";
+}
+/** modo: 1 completo, 2 saltado, 0 (consejo del ✓). */
+function terminarTour(modo) {
+  const r = TOUR.raiz, eraTour = TOUR.modo === "tour";
+  TOUR.activo = false; TOUR.raiz = null;
+  clearInterval(TOUR.t);
+  window.removeEventListener("resize", ubicarTour);
+  window.removeEventListener("scroll", ubicarTour, true);
+  if (r) r.remove();
+  const app = $("#app"); if (app) app.inert = false;
+  if (eraTour) {
+    /* Repetirla desde Ajustes y saltarla no borra que ya se completó. */
+    if (leerLocal(TOUR_CLAVE) !== "hecho") guardarLocal(TOUR_CLAVE, modo === 1 ? "hecho" : "saltado");
+    try { const o = statsLeer(); if (o.tu !== 1) { o.tu = modo === 1 ? 1 : 2; statsGuardar(o); } } catch (e) {}
+    if (ui.vista !== "inicio") ir("inicio");
+    const b = $('.tarjeta.hoy .btn.prim'); if (b) { try { b.focus({ preventScroll: true }); } catch (e) {} }
+  } else if (TOUR.volverA && TOUR.volverA.isConnected) { try { TOUR.volverA.focus({ preventScroll: true }); } catch (e) {} }
+}
+/** Primera sesión de la vida: un consejo único sobre el primer ✓. */
+function revisarTip() {
+  if (DEMO || TOUR.activo || capas.length || leerLocal(TIP_CLAVE) || sesionesTerminadas() || !estado || !L.sesionEnCurso(estado)) return;
+  setTimeout(() => {
+    if (TOUR.activo || capas.length || ui.vista !== "sesion" || leerLocal(TIP_CLAVE)) return;
+    const el = $(".tarjeta .ok[data-a=\"ok\"]") || $('[data-a="ok"]');
+    if (!el) return;
+    guardarLocal(TIP_CLAVE, "1");
+    TOUR.modo = "tip"; TOUR.volverA = el;
+    abrirTourCapa();
+    const r = TOUR.raiz;
+    r.querySelector("#tour-cont").textContent = "Consejo";
+    r.querySelector("#tour-txt").textContent = "Toca ✓ al terminar cada serie; el peso pasa solo a las siguientes.";
+    r.querySelector(".tour-bot").innerHTML = '<button class="btn prim" data-t="sig">Entendido</button>';
+    ubicarTour();
+    try { r.querySelector(".tour-burbuja").focus({ preventScroll: true }); } catch (e) {}
+  }, 600);
+}
+/* Teclado: Escape salta; Tab no sale de la burbuja. */
+window.addEventListener("keydown", (ev) => {
+  if (!TOUR.activo || !TOUR.raiz) return;
+  if (ev.key === "Escape") { ev.preventDefault(); ev.stopImmediatePropagation(); terminarTour(TOUR.modo === "tour" ? 2 : 0); return; }
+  if (ev.key === "Tab") {
+    const bs = Array.from(TOUR.raiz.querySelectorAll(".tour-bot button"));
+    if (!bs.length) return;
+    const i = bs.indexOf(document.activeElement);
+    ev.preventDefault();
+    bs[(i + (ev.shiftKey ? -1 : 1) + bs.length) % bs.length].focus();
+  }
+}, true);
 iniciarPwa();
 arrancar(false);
 })();
