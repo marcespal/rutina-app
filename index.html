@@ -2981,6 +2981,7 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 
 /* ── navegación (con historial: el botón atrás de Android funciona) ── */
 function ir(vista, params, reemplazar) {
+  if (vista === "progreso" && ui.vista !== "progreso") statSumar("vp");
   if (ui.vista === "rutina" && vista !== "rutina" && vista !== "elegir") salirRutina();   // el editor guarda al salir
   ui.vista = vista; ui.params = params || {}; ui.edicion = null; ui.rirFila = null; ui.recien = null;
   if (vista !== "resumen") ui.celebrar = null;          // la celebración de logros solo sale al terminar la sesión
@@ -3750,12 +3751,13 @@ const compartirMapa = async (el) => {
     const img = await dibujarTarjetaMapa({ sexo: el.dataset.sexo === "mujer" ? "mujer" : "hombre", series, cortes: el.dataset.cortes.split(",").map(Number),
       kicker: el.dataset.kicker, nombre: el.dataset.nombre, pie: el.dataset.pie });
     await compartirImagen(img, "setra-musculos.png", el.dataset.nombre + " · " + ordenMapa(series).map((g) => L.textoGrupo(g)).join(", "));
+    statSumar("cm");
   } catch (e) {
     if (!(e && e.name === "AbortError")) toast("No se pudo compartir. Prueba otra vez.");
   } finally { el.disabled = false; el.innerHTML = antes; }
 };
 const accionFigura = (el) => {
-  const f = el.dataset.f === "mujer" ? "mujer" : "hombre";
+  const f = el.dataset.f === "mujer" ? "mujer" : el.dataset.f === "hombre" ? "hombre" : null;   // "" = sin elegir (Ajustes)
   if (ui.vista === "bienvenida") {        // sin repintar: no se pierde lo que se está escribiendo
     cambiar((d) => { d.perfil.figura = f; }, true);
     document.querySelectorAll('[data-a="figura"]').forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.f === f)));
@@ -3772,6 +3774,7 @@ const compartirKilos = async (el) => {
     const chiste = eq && eq.chiste ? eq.chiste : "";
     const img = await dibujarTarjeta({ kilos: L.miles(kilos) + " kg", titulo, frase, chiste, icono: eq ? eq.icono : "", pie });
     await compartirImagen(img, "setra-kilos.png", titulo + " " + L.miles(kilos) + " kg. " + frase + (chiste ? ". " + chiste : ""));
+    statSumar("ck");
   } catch (e) {
     if (!(e && e.name === "AbortError")) toast("No se pudo compartir. Prueba otra vez.");   // cerrar el menú no es error
   } finally { el.disabled = false; el.innerHTML = antes; }
@@ -4158,6 +4161,7 @@ const visor = { abierto: false, recap: null, i: 0, t0: 0, pausaEn: null, conPeso
 const sinMovimiento = () => { try { return matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return false; } };
 async function abrirRecap() {
   if (!estado || visor.abierto) return;
+  statSumar("vr");
   await abrirVisor(L.recapDelAnio(estado, L.anioRecap(hoy()), hoy()));
 }
 /* «Tu mes» usa el mismo visor y el mismo dibujo (L.resumenDelMes da sus pantallas). */
@@ -4274,6 +4278,7 @@ async function compartirRecap(el) {
     const img = await imagenRecap(r, visor.i, alto, conPeso);
     const nombre = (r.archivo || "setra-recap-" + r.anio) + "-" + (formato === "feed" ? "feed" : clave) + ".png";
     await compartirImagen(img, nombre, r.textoCompartir || r.titulo + ": " + L.miles(r.kilos) + " kg en " + r.sesiones + " sesiones.");
+    statSumar(r.tipo === "mes" ? "ct" : "cr");
   } catch (e) {
     if (!(e && e.name === "AbortError")) toast("No se pudo compartir. Prueba otra vez.");
   } finally {
@@ -4485,6 +4490,7 @@ function guardarBorradorRutina(r) {
     if (r.desdeSesion) { const s = L.sesionPorId(d, r.desdeSesion); if (s) { s.rutina_id = res.id; s.rutina_nombre = r.nombre.trim(); } }
   }, true)) return { ok: false, error: "Solo lectura" };
   const eraNueva = r.esNueva;
+  if (eraNueva) statOrigen("man", antes.length);
   r.id = res.id; r.esNueva = false; r.firma = firmaRutina(r); r.desdeSesion = null;
   return { ok: true, guardada: true, eraNueva, antes, id: res.id };
 }
@@ -4736,7 +4742,9 @@ async function verPrograma(id) {
   if (r !== "crear" || !estado) return;
   const final = L.planPrograma(estado, id, Date.now());          // con el estado de este momento
   if (!final) { aviso("No se crearon las rutinas", "Algo no cuadró al armar el programa. Prueba otra vez."); return; }
+  const habia = estado.rutinas.length;
   if (!cambiar((d) => { d.ejercicios = final.ejercicios; d.rutinas = final.rutinasNuevas; }, true)) return;   // una sola asignación: atómico
+  statSumar("cp"); statOrigen(id, habia);
   ui.tabEj = "rutinas";
   if (ui.vista !== "ejercicios") ir("ejercicios"); else render();
   /* Hoja «N rutinas listas · Empezar <primera> ahora» (antes solo un toast) */
@@ -4831,7 +4839,7 @@ function vAjustes() {
   let h = '<main class="vista"><header class="cab"><div class="t">' + tituloCab("Ajustes") + '</div>' + pildora() + "</header>";
   const pf = estado.perfil || {};
   h += '<section class="tarjeta col"><h2>Perfil</h2><label class="campo">Nombre<input class="entrada" id="perfil-nombre" maxlength="40" autocapitalize="words" value="' + esc(pf.nombre || "") + '"></label><button class="btn ancho" data-a="guardarNombre">Guardar nombre</button>' +
-    '<div class="campo"><span>Figura del mapa muscular</span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div></div>' +
+    '<div class="campo"><span>Figura del mapa muscular <span class="ayuda">· opcional</span></span><div class="fila" style="gap:8px;flex-wrap:wrap"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button><button class="chip" data-a="figura" data-f="" aria-pressed="' + !pf.figura + '">Sin elegir</button></div><span class="mini tenue">También la usamos, sin tu nombre, para estadísticas anónimas de la app.</span></div>' +
     '<div class="campo"><span>Objetivo de peso <span class="ayuda">· opcional; solo lo usa tu Recap del año</span></span><div class="chips envolver">' +
     [["bajar", "Bajar"], ["mantener", "Mantener"], ["ganar", "Ganar"], ["", "Sin objetivo"]].map((o) => '<button class="chip" data-a="objetivo" data-o="' + o[0] + '" aria-pressed="' + ((pf.objetivo || "") === o[0]) + '">' + o[1] + "</button>").join("") + "</div></div>" +
     '<span class="mini tenue">Se usa en el saludo y en el nombre sugerido del respaldo (' + esc(L.nombreArchivo(estado, false)) + ').' + (pf.peso_inicial ? " Peso inicial: " + L.kg(pf.peso_inicial) + " kg" + (pf.fecha_inicio ? " (" + L.fechaCorta(pf.fecha_inicio) + ")" : "") + "; se corrige en Peso." : "") + "</span></section>";
@@ -4870,7 +4878,7 @@ function vAjustes() {
   h += '<section class="tarjeta col"><h2>Lista base</h2><span class="pequeno tenue">Agrega los ejercicios base que falten (por nombre), sin tocar los tuyos.</span><button class="btn ancho" data-a="sembrar">Cargar los que falten</button></section>';
   h += '<section class="tarjeta col" style="gap:6px"><h2>Créditos</h2><span class="pequeno">Ilustraciones y datos de ejercicios: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>.</span>' +
     '<span class="pequeno">Figuras del mapa muscular: <a href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener">react-native-body-highlighter</a> · MIT · © 2022 ELABBASSI Hicham.</span></section>';
-  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><a class="btn" href="https://www.instagram.com/setraapp/" target="_blank" rel="noopener" style="min-height:44px;margin:0 0 8px">📷 Síguenos en Instagram · @setraapp</a><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Los datos de ejercicio solo se guardan en tu teléfono.</span><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
+  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><a class="btn" href="https://www.instagram.com/setraapp/" target="_blank" rel="noopener" style="min-height:44px;margin:0 0 8px">📷 Síguenos en Instagram · @setraapp</a><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Tus entrenamientos y tu peso solo se guardan en tu teléfono. Setra envía estadísticas anónimas de uso para mejorar.</span><a href='" + URL_INSTALAR + "privacidad.html' target='_blank' rel='noopener' style='display:inline-flex;align-items:center;min-height:44px;color:inherit'>Privacidad</a><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
     '<button class="btn texto recap-enlace" data-a="abrirRecap">Setra Recap (beta)</button></section></main>';
   return h;
 }
@@ -4940,7 +4948,7 @@ const A = {
   async guardarRespaldo() {
     await P.guardarAhora();
     const r = await P.exportar(true);
-    if (r.ok) toast(r.via === "compartir" ? "Respaldo guardado" : "Respaldo descargado");
+    if (r.ok) { statSumar("cb"); toast(r.via === "compartir" ? "Respaldo guardado" : "Respaldo descargado"); }
     else if (r.motivo === "cancelado") toast("No se guardó el respaldo");
     render();
   },
@@ -5219,6 +5227,7 @@ const A = {
     }
     const n = p.ejercicio;
     if (!cambiar((d) => { d.ejercicios = d.ejercicios.concat([n]); })) return;
+    statSumar("ca");
     toast("«" + n.nombre + "» agregado", () => {
       /* Deshacer: solo si todavía no se usó en una sesión o rutina */
       const usado = estado.sesiones.some((s) => s.ejercicios.some((b) => b.ejercicio_id === n.id)) || estado.rutinas.some((r) => r.ejercicios.some((x) => x.ejercicio_id === n.id));
@@ -5279,7 +5288,7 @@ const A = {
     const p = L.planCatalogo(estado, el.dataset.cid); if (!p) return;
     const e = p.ejercicio;
     if (p.accion === "retirado") { if (!cambiar((d) => { const x = L.ejercicioPorId(d, e.id); if (x) x.activo = true; }, true)) return; }
-    else if (p.accion === "crear") { if (!cambiar((d) => { d.ejercicios = d.ejercicios.concat([e]); }, true)) return; }
+    else if (p.accion === "crear") { if (!cambiar((d) => { d.ejercicios = d.ejercicios.concat([e]); }, true)) return; statSumar("ca"); }
     elegir(e.id);
     if (p.accion !== "tiene") toast("«" + e.nombre + "» " + (p.accion === "retirado" ? "volvió a tus ejercicios" : "se sumó a tus ejercicios"));
   },
@@ -5313,10 +5322,12 @@ const A = {
     const r = ui.rutina;
     const res = L.guardarRutina(estado, { id: r.esNueva ? null : r.id, nombre: r.nombre, ejercicios: r.ejercicios }, Date.now());
     if (!res.ok) { $("#error-rut").textContent = res.error; return; }
+    const habia = estado.rutinas.length;
     if (!cambiar((d) => {
       d.rutinas = res.rutinas;                                  // una sola asignación: atómico
       if (r.desdeSesion) { const s = L.sesionPorId(d, r.desdeSesion); if (s) { s.rutina_id = res.id; s.rutina_nombre = r.nombre.trim(); } }
     }, true)) return;
+    if (r.esNueva) statOrigen("man", habia);
     ui.tabEj = "rutinas"; toast("Rutina guardada");
     ui.rutina = null;                                           // ya guardada: salir no vuelve a guardar
     if (r.desdeSesion) A.atras(); else ir("ejercicios", {}, true);
@@ -5332,10 +5343,11 @@ const A = {
   mesKilos(el) { const act = hoy().slice(0, 7); const m = L.mesSumar(ui.mesKilos || act, +el.dataset.d); ui.mesKilos = m > act ? act : m; render(); },
   masSesiones() { ui.verSesiones += 20; render(); },
   guardarPeso() {
-    const form = $("#form-peso");
+    const form = $("#form-peso"), nuevo = !ui.pesoEdit;
     const res = L.registrarPeso(estado, { id: ui.pesoEdit, fecha: form.elements.fecha.value, kg: form.elements.kg.value, nota: form.elements.nota.value }, hoy());
     if (!res.ok) { $("#error-peso").textContent = res.error; return; }
     cambiar((d) => { d.peso_corporal = res.lista; }, true);
+    if (nuevo) statSumar("cw");
     ui.pesoEdit = null; render();
     toast(res.reemplazo ? "Se reemplazó el registro de ese día" : "Peso guardado");
   },
@@ -5388,7 +5400,7 @@ function vBienvenida() {
   if (paso === 1) {
     h += '<div style="padding:6px 0 2px">' + logoSetra(104) + '</div><div class="col" style="gap:4px"><h1 style="margin:0;font-size:28px">¡Hola! Esto es Setra</h1><span class="tenue">Tu registro de gimnasio, sin internet. Ya vienen 32 ejercicios comunes.</span></div>' +
       '<label class="campo" style="font-size:15px">¿Cómo te llamas?<input class="entrada" ' + grande + ' id="bv-nombre" maxlength="40" autocapitalize="words" autocomplete="given-name" enterkeyhint="next" data-enter="bvNombre" data-enfocar value="' + esc(pf.nombre) + '"></label>' +
-      '<div class="campo" style="font-size:15px"><span>Figura para tu mapa muscular <span class="tenue">(opcional)</span></span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div></div>' +
+      '<div class="campo" style="font-size:15px"><span>Figura para tu mapa muscular <span class="tenue">(opcional)</span></span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div><span class="mini tenue">También la usamos, sin tu nombre, para estadísticas anónimas de la app.</span></div>' +
       '<p class="error" id="bv-error" role="alert"></p><button class="btn prim grande" data-a="bvNombre">Siguiente</button>' +
       '<div class="col" style="gap:8px;margin-top:8px;padding-top:14px;border-top:1px solid var(--line)"><span class="pequeno tenue">¿Ya usabas Setra en otro teléfono o abierta desde Archivos? Trae tus datos con tu respaldo o tu archivo .json:</span>' +
       '<label class="btn ancho">' + ic("archivo", 18) + ' Restaurar un respaldo<input type="file" accept=".json,application/json" class="oculto" data-c="importar"></label></div>';
@@ -5622,7 +5634,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "a9e6e6ae75"; /*VERSION-APP*/
+const VERSION_APP = "c71f1ddfb9"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5635,6 +5647,94 @@ const PWA = {
   instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false,
   detectada: 0, activada: false, avisar: false, reg: null, ultimaBusqueda: 0
 };
+/* ═══ ESTADÍSTICAS ANÓNIMAS (viajan con el conteo diario, mismo GET) ═══
+   Solo conteos, marcas y categorías: nunca nombre, peso corporal, kilos, nombres de rutinas ni texto libre. Contadores de uso
+   desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
+   GET salió (mejor esfuerzo). Parámetros documentados en apps-script/contador.gs. País: solo por la zona horaria del teléfono. */
+const STATS_CLAVE = "rutina-gym-v1:stats";
+const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er"];
+const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "man", "comp"];
+const ZONAS_PAIS = (() => {
+  const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
+    AR: "Buenos_Aires Cordoba Mendoza Catamarca Jujuy Rosario", UY: "Montevideo", PY: "Asuncion",
+    BR: "Sao_Paulo Bahia Fortaleza Recife Belem Manaus Cuiaba Campo_Grande Porto_Velho Boa_Vista Rio_Branco Maceio Araguaina Santarem Noronha Eirunepe",
+    MX: "Mexico_City Cancun Merida Monterrey Matamoros Chihuahua Ciudad_Juarez Ojinaga Mazatlan Bahia_Banderas Hermosillo Tijuana",
+    GT: "Guatemala", SV: "El_Salvador", HN: "Tegucigalpa", NI: "Managua", CR: "Costa_Rica", PA: "Panama", CU: "Havana", DO: "Santo_Domingo", PR: "Puerto_Rico",
+    US: "New_York Chicago Denver Los_Angeles Phoenix Anchorage Detroit Boise Juneau Sitka Nome Adak Menominee Metlakatla Yakutat Pacific/Honolulu",
+    ES: "Europe/Madrid Atlantic/Canary Africa/Ceuta" };
+  const m = {};
+  Object.keys(z).forEach((p) => z[p].split(" ").forEach((n) => { m[n.indexOf("/") >= 0 ? n : "America/" + n] = p; }));
+  return m;
+})();
+function paisDeZona(zona) {
+  let z = zona;
+  if (z == null) { try { z = Intl.DateTimeFormat().resolvedOptions().timeZone || ""; } catch (e) { z = ""; } }
+  if (/^America\/Argentina\//.test(z)) return "AR";
+  if (/^America\/(Indiana|Kentucky|North_Dakota)\//.test(z)) return "US";
+  return ZONAS_PAIS[z] || "otro";
+}
+function statsLeer() {
+  let o = null;
+  try { o = JSON.parse(localStorage.getItem(STATS_CLAVE) || "{}"); } catch (e) { o = null; }
+  if (!o || typeof o !== "object") o = {};
+  if (!o.c || typeof o.c !== "object") o.c = {};
+  return o;
+}
+function statsGuardar(o) { try { localStorage.setItem(STATS_CLAVE, JSON.stringify(o)); } catch (e) {} }
+function statSumar(k) {
+  try {
+    if (DEMO || STATS_CONT.indexOf(k) < 0) return;
+    const o = statsLeer();
+    o.c[k] = Math.min(9999, (+o.c[k] || 0) + 1);
+    if (k === "er") o.ep = typeof ui === "object" && /^[a-zA-Z]{1,12}$/.test(ui.vista || "") ? ui.vista : "otra";
+    statsGuardar(o);
+  } catch (e) {}
+}
+/** Origen de la PRIMERA rutina (solo si antes no había ninguna y aún no se anotó). */
+function statOrigen(origen, habia) {
+  try {
+    if (DEMO || habia > 0 || STATS_ORIGENES.indexOf(origen) < 0) return;
+    const o = statsLeer(); if (o.o) return;
+    o.o = origen; statsGuardar(o);
+  } catch (e) {}
+}
+function statsDescontar(enviados) {
+  const o = statsLeer();
+  Object.keys(enviados).forEach((k) => { const n = Math.max(0, (+o.c[k] || 0) - enviados[k]); if (n) o.c[k] = n; else delete o.c[k]; });
+  if (!o.c.er) delete o.ep;
+  statsGuardar(o);
+}
+/** Parámetros extra del GET diario (nombres cortos; ver contador.gs). Se calculan de los datos locales. */
+function statsParams() {
+  const o = statsLeer(), hoyF = L.fechaLocal(), p = {}, enviados = {};
+  const lim = (n, a, b) => (isFinite(n) ? Math.max(a, Math.min(b, Math.round(n))) : a);
+  if (!L.esFecha(o.inst)) { const c = estado && L.fechaDeMs(estado.creado_en); o.inst = c && c <= hoyF ? c : hoyF; statsGuardar(o); }
+  const fechas = (estado && Array.isArray(estado.sesiones) ? estado.sesiones : []).filter((x) => x && x.terminada_en != null && L.esFecha(x.fecha)).map((x) => x.fecha).sort();
+  const tot = fechas.length, nr = estado && Array.isArray(estado.rutinas) ? estado.rutinas.length : 0;
+  p.b = estado && estado.perfil && estado.perfil.bienvenida_hecha ? 1 : 0;
+  p.ru = STATS_ORIGENES.indexOf(o.o) >= 0 ? o.o : nr ? "desc" : "no";
+  p.ps = tot ? 1 : 0;
+  if (tot) p.dp = lim(L.difDias(o.inst, fechas[0]), 0, 3650);
+  const desde7 = L.sumarDias(hoyF, -6);
+  p.s7 = Math.min(99, fechas.filter((f) => f >= desde7 && f <= hoyF).length);
+  p.tb = tot >= 25 ? 25 : tot >= 10 ? 10 : tot >= 5 ? 5 : tot >= 2 ? 2 : tot;
+  p.di = lim(L.difDias(o.inst, hoyF), 0, 3650);
+  const dist = fechas.filter((f, i) => f !== fechas[i - 1]).slice(-6);
+  if (dist.length >= 2) p.ig = lim(L.difDias(dist[0], dist[dist.length - 1]) / (dist.length - 1), 0, 365);
+  STATS_CONT.forEach((k) => { const n = Math.min(9999, Math.max(0, Math.round(+o.c[k] || 0))); if (n) { p[k] = n; enviados[k] = n; } });
+  if (p.er && o.ep) p.ep = o.ep;
+  p.lb = estado && Array.isArray(estado.ejercicios) ? Math.min(999, estado.ejercicios.filter((e) => e && e.activo && e.unidad === "lb").length) : 0;
+  verInstalada(); p.in = PWA.instalada ? 1 : 0;
+  const ur = P.ultimoRespaldo ? P.ultimoRespaldo() : null, dr = ur ? (Date.now() - ur) / 864e5 : -1;
+  p.rb = !ur ? "nunca" : dr < 7 ? "lt7" : dr <= 30 ? "7a30" : "gt30";
+  p.pa = paisDeZona();
+  const fg = estado && estado.perfil ? estado.perfil.figura : null;
+  p.ge = fg === "hombre" ? "h" : fg === "mujer" ? "m" : "nd";
+  return { p, enviados };
+}
+/* Errores de JavaScript: solo se cuenta (y la pantalla), nunca el mensaje. */
+window.addEventListener("error", () => statSumar("er"));
+window.addEventListener("unhandledrejection", () => statSumar("er"));
 /* ═══ CONTEO ANÓNIMO DE USO ═══
    Como mucho una llamada al día por teléfono, solo en la app publicada y con internet. No viaja ningún
    dato del usuario: un identificador aleatorio de la instalación, versión, android/iphone/otro y tres marcas (primera vez de la semana,
@@ -5645,7 +5745,9 @@ const CONTEO_CLAVE = "rutina-gym-v1:conteo";
 let conteoEnCurso = false;
 function contarUso() {
   try {
-    if (!PWA.servida || DEMO || location.hostname !== "marcespal.github.io" || conteoEnCurso) return;
+    /* Pruebas: en localhost con localStorage rutina-gym-v1:conteo-debug = true; va a una ruta local, nunca a la Hoja real. */
+    const depurar = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && avisoLeer("rutina-gym-v1:conteo-debug", false) === true;
+    if (!PWA.servida || DEMO || (location.hostname !== "marcespal.github.io" && !depurar) || conteoEnCurso) return;
     if (typeof fetch !== "function" || navigator.onLine === false) return;
     const dia = L.fechaLocal();
     let prev = {};
@@ -5657,11 +5759,13 @@ function contarUso() {
     /* Identificador aleatorio de esta instalación (no es el del teléfono ni dice nada de la persona). */
     let id = /^[0-9a-f]{16}$/.test(prev.id || "") ? prev.id : "";
     if (!id) { const b = new Uint8Array(8); crypto.getRandomValues(b); id = Array.from(b, (x) => x.toString(16).padStart(2, "0")).join(""); }
-    const q = "?v=" + encodeURIComponent(VERSION_APP) + "&so=" + so + "&id=" + id + "&s=" + (prev.semana !== semana ? 1 : 0) +
+    let q = "?v=" + encodeURIComponent(VERSION_APP) + "&so=" + so + "&id=" + id + "&s=" + (prev.semana !== semana ? 1 : 0) +
       "&m=" + (prev.mes !== mes ? 1 : 0) + "&n=" + (prev.dia ? 0 : 1);
+    let st = null;
+    try { st = statsParams(); q += Object.keys(st.p).map((k) => "&" + k + "=" + encodeURIComponent(st.p[k])).join(""); } catch (e) { st = null; }
     conteoEnCurso = true;
-    fetch(CONTEO_URL + q, { mode: "no-cors", cache: "no-store", credentials: "omit", keepalive: true })
-      .then(() => { try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id })); } catch (e) {} })
+    fetch((depurar ? "/__conteo-prueba" : CONTEO_URL) + q, { mode: "no-cors", cache: "no-store", credentials: "omit", keepalive: true })
+      .then(() => { try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id })); } catch (e) {} if (st) statsDescontar(st.enviados); })
       .catch(() => {})
       .finally(() => { conteoEnCurso = false; });
   } catch (e) { conteoEnCurso = false; }
@@ -6064,7 +6168,9 @@ async function recibirCarga(carga) {
     plan = L.planCompartida(estado, v.datos);          // con el estado de este momento
     const res = L.aplicarCompartida(estado, plan, { reactivar: !!ui.compReactivar, ahora: Date.now() });
     if (!res.ok) { aviso("No se agregó la rutina", esc(res.error)); return; }
+    const habia = estado.rutinas.length;
     if (!cambiar((doc) => { doc.ejercicios = res.ejercicios; doc.rutinas = res.rutinas; }, true)) return;   // una sola asignación: atómico
+    statOrigen("comp", habia);
     toast("Rutina «" + plan.nombre + "» agregada");
     if (ui.vista === "sesion") render();
     else {                                              // a la rutina; «atrás» vuelve a la lista de Rutinas
@@ -6113,7 +6219,7 @@ Object.assign(A, {
     if (obj.e.length > L.COMP_MAX_EJ) { aviso("No cabe en un enlace", "Esta rutina tiene " + obj.e.length + " ejercicios; por enlace se comparten hasta " + L.COMP_MAX_EJ + ". Divídela en dos rutinas."); return; }
     const carga = await cargaDe(obj);
     if (carga.length > COMP_MAX_CARGA) { aviso("No cabe en un enlace", "Esta rutina es demasiado grande para compartirla por enlace. Prueba con nombres más cortos o divídela en dos."); return; }
-    await compartirTexto(mensajeCompartir(obj, carga));
+    if (await compartirTexto(mensajeCompartir(obj, carga)) !== "cancelado") statSumar("cu");
   },
   async pegarRutina() {
     let texto = null;
@@ -6155,7 +6261,7 @@ A.objetivo = (el) => { const o = L.OBJETIVOS.indexOf(el.dataset.o) >= 0 ? el.dat
 A.abrirRecap = abrirRecap;
 A.tuMes = (el) => abrirTuMes(el.dataset.mes);
 A.descartarMes = (el) => { descartarMes(el.dataset.mes); toast("Listo. «Tu mes» sigue en Progreso"); };
-A.verLogros = () => { cerrarHojas(); abrirCapa("hoja", seccionLogros()); };
+A.verLogros = () => { statSumar("vl"); cerrarHojas(); abrirCapa("hoja", seccionLogros()); };
 A.periodo = (el) => { ui.periodo = el.dataset.p === "mes" ? "mes" : "semana"; render(); };
 A.programas = () => { cerrarHojas(); abrirCapa("hoja", hojaProgramas()); };
 A.verPrograma = (el) => verPrograma(el.dataset.p);
@@ -6207,7 +6313,7 @@ async function avisoMigracion() {
 const renderBase = render;
 render = function (nuevaVista) { renderBase(nuevaVista); if (ui.vista === "ajustes") pintarRespaldos(); };
 window.addEventListener("error", (ev) => { console.error(ev.error || ev.message); });
-window.Rutina = { L: L, P: P, ui: ui, PWA: PWA, estado: () => estado, render: () => render(true), dibujarPantallaRecap: dibujarPantallaRecap, imagenRecap: imagenRecap, avisoEvento: avisoEvento, buscarAviso: buscarAviso, mostrarAviso: mostrarAviso, AVISO: AVISO };   // para inspección y pruebas
+window.Rutina = { L: L, P: P, ui: ui, PWA: PWA, estado: () => estado, render: () => render(true), dibujarPantallaRecap: dibujarPantallaRecap, imagenRecap: imagenRecap, avisoEvento: avisoEvento, buscarAviso: buscarAviso, contarUso: contarUso, statsParams: statsParams, statSumar: statSumar, paisDeZona: paisDeZona, mostrarAviso: mostrarAviso, AVISO: AVISO };   // para inspección y pruebas
 iniciarPwa();
 arrancar(false);
 })();
