@@ -5622,7 +5622,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "6921dc2658"; /*VERSION-APP*/
+const VERSION_APP = "9bd7afdc9c"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5746,10 +5746,15 @@ function mostrarAviso() {
     avisoGuardar(AVISO_VISTOS, (Array.isArray(vistos) ? vistos : []).concat(a.id).slice(-50));
     AVISO.mostrando = true;
     avisoEvento("visto", a.id);
-    preguntar(a.titulo,
-      '<p style="white-space:pre-line;margin:0">' + esc(a.texto) + "</p>" +
-      (a.enlace ? '<p style="margin:10px 0 0"><a href="' + esc(a.enlace) + '" data-aviso="' + esc(a.id) + '" target="_blank" rel="noopener noreferrer" style="color:var(--accent,inherit);text-decoration:underline">Ver más</a></p>' : ""),
-      [{ valor: true, texto: a.boton || "¡Entendido!", tono: "prim" }]).then((v) => { AVISO.mostrando = false; if (v === true) avisoEvento("clic", a.id); });
+    /* Con enlace: el botón principal lleva al enlace y «Ahora no» cierra. Sin enlace: un solo botón que cierra. */
+    const botones = a.enlace
+      ? [{ valor: "ir", texto: a.boton || "Ver más", tono: "prim" }, { valor: false, texto: "Ahora no" }]
+      : [{ valor: true, texto: a.boton || "¡Entendido!", tono: "prim" }];
+    preguntar(a.titulo, '<p style="white-space:pre-line;margin:0">' + esc(a.texto) + "</p>", botones).then((v) => {
+      AVISO.mostrando = false;
+      if (v === "ir") { try { window.open(a.enlace, "_blank", "noopener,noreferrer"); } catch (e) {} avisoEvento("clic", a.id); }
+      else if (v === true) avisoEvento("clic", a.id);
+    });
   } catch (e) { AVISO.mostrando = false; }
 }
 document.addEventListener("click", (ev) => { const l = ev.target.closest && ev.target.closest("a[data-aviso]"); if (l) avisoEvento("clic", l.dataset.aviso); });
