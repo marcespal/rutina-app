@@ -5674,7 +5674,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "77e4f00418"; /*VERSION-APP*/
+const VERSION_APP = "8506dd2e57"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5751,7 +5751,14 @@ function statOrigen(origen, habia) {
 function statsDescontar(enviados) {
   const o = statsLeer();
   Object.keys(enviados).forEach((k) => { const n = Math.max(0, (+o.c[k] || 0) - enviados[k]); if (n) o.c[k] = n; else delete o.c[k]; });
-  if (!o.c.er) delete o.ep;
+  if (!o.c.er) { delete o.ep; delete o.ek; }
+  statsGuardar(o);
+}
+function statsRestituir(enviados, ep, ek) {
+  const o = statsLeer();
+  if (ep && !o.ep) o.ep = ep;
+  if (ek && !o.ek) o.ek = ek;
+  Object.keys(enviados).forEach((k) => { o.c[k] = Math.min(9999, (+o.c[k] || 0) + enviados[k]); });
   statsGuardar(o);
 }
 /** Parámetros extra del GET diario (nombres cortos; ver contador.gs). Se calculan de los datos locales. */
@@ -5773,6 +5780,7 @@ function statsParams() {
   if (dist.length >= 2) p.ig = lim(L.difDias(dist[0], dist[dist.length - 1]) / (dist.length - 1), 0, 365);
   STATS_CONT.forEach((k) => { const n = Math.min(9999, Math.max(0, Math.round(+o.c[k] || 0))); if (n) { p[k] = n; enviados[k] = n; } });
   if (p.er && o.ep) p.ep = o.ep;
+  if (p.er && /^[A-Za-z]{1,30}$/.test(o.ek || "")) p.ek = o.ek;     // solo el NOMBRE del error, nunca el mensaje
   p.lb = estado && Array.isArray(estado.ejercicios) ? Math.min(999, estado.ejercicios.filter((e) => e && e.activo && e.unidad === "lb").length) : 0;
   verInstalada(); p.in = PWA.instalada ? 1 : 0;
   const ur = P.ultimoRespaldo ? P.ultimoRespaldo() : null, dr = ur ? (Date.now() - ur) / 864e5 : -1;
@@ -5785,8 +5793,18 @@ function statsParams() {
   return { p, enviados };
 }
 /* Errores de JavaScript: solo se cuenta (y la pantalla), nunca el mensaje. */
-window.addEventListener("error", () => statSumar("er"));
-window.addEventListener("unhandledrejection", () => statSumar("er"));
+/** Solo el NOMBRE del error (TypeError, NotAllowedError…) para el conteo diario; nunca el mensaje ni nada guardado en el teléfono. */
+function errorRegistrar(ev, rechazo) {
+  try {
+    if (DEMO) return;
+    const x = rechazo ? ev && ev.reason : ev && ev.error;
+    let nombre = x && typeof x === "object" && typeof x.name === "string" ? x.name : "";
+    if (!/^[A-Za-z]{1,30}$/.test(nombre)) nombre = rechazo ? "Rechazo" : "Error";
+    const o = statsLeer(); o.ek = nombre; statsGuardar(o);
+  } catch (e) {}
+}
+window.addEventListener("error", (ev) => { statSumar("er"); errorRegistrar(ev, false); });
+window.addEventListener("unhandledrejection", (ev) => { statSumar("er"); errorRegistrar(ev, true); });
 /* ═══ CONTEO ANÓNIMO DE USO ═══
    Como mucho una llamada al día por teléfono, solo en la app publicada y con internet. No viaja ningún
    dato del usuario: un identificador aleatorio de la instalación, versión, android/iphone/otro y tres marcas (primera vez de la semana,
@@ -5815,11 +5833,21 @@ function contarUso() {
       "&m=" + (prev.mes !== mes ? 1 : 0) + "&n=" + (prev.dia ? 0 : 1);
     let st = null;
     try { st = statsParams(); q += Object.keys(st.p).map((k) => "&" + k + "=" + encodeURIComponent(st.p[k])).join(""); } catch (e) { st = null; }
+    /* Se anota al ENVIAR, no al responder: la actualización silenciosa recarga la página en los primeros segundos, el
+       pedido llega pero el .then nunca corre, y la siguiente apertura volvía a enviar (y a contar dos veces los contadores). */
+    const antes = prev, antesStats = st ? { c: Object.assign({}, st.enviados), ep: st.p.ep, ek: st.p.ek } : null;
     conteoEnCurso = true;
-    fetch((depurar ? "/__conteo-prueba" : CONTEO_URL) + q, { mode: "no-cors", cache: "no-store", credentials: "omit", keepalive: true })
-      .then(() => { try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id })); } catch (e) {} if (st) statsDescontar(st.enviados); })
-      .catch(() => {})
-      .finally(() => { conteoEnCurso = false; });
+    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id })); } catch (e) {}
+    if (st) { try { statsDescontar(st.enviados); } catch (e) {} }
+    const deshacer = () => {      // solo si la página sigue viva y el envío falló: se repone para reintentar otro rato
+      try { if (Object.keys(antes).length) localStorage.setItem(CONTEO_CLAVE, JSON.stringify(antes)); else localStorage.removeItem(CONTEO_CLAVE); } catch (e) {}
+      if (antesStats) { try { statsRestituir(antesStats.c, antesStats.ep, antesStats.ek); } catch (e) {} }
+    };
+    try {
+      fetch((depurar ? "/__conteo-prueba" : CONTEO_URL) + q, { mode: "no-cors", cache: "no-store", credentials: "omit", keepalive: true })
+        .catch(deshacer)
+        .finally(() => { conteoEnCurso = false; });
+    } catch (e) { deshacer(); conteoEnCurso = false; }
   } catch (e) { conteoEnCurso = false; }
 }
 if (PWA.servida) {
