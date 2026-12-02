@@ -1263,6 +1263,8 @@ function empezarSesion(estado, op) {
   if (op.modo === "rutina") {
     const r = arr(estado.rutinas).find((x) => x.id === op.rutina_id);
     if (r) { s.rutina_id = r.id; s.rutina_nombre = r.nombre; pares = r.ejercicios.map((x) => [x.ejercicio_id, x.series]); }
+  } else if (op.modo === "pares") {
+    s.rutina_nombre = op.nombre || null; pares = arr(op.pares);
   } else if (op.modo === "repetir") {
     const previa = arr(estado.sesiones).filter((x) => arr(x.ejercicios).length && x.id !== s.id && esFecha(x.fecha)).sort(ordenSesion).pop();
     if (previa) { s.rutina_id = previa.rutina_id; s.rutina_nombre = previa.rutina_nombre; pares = previa.ejercicios.map((b) => [b.ejercicio_id, b.series_plan]); }
@@ -1912,7 +1914,7 @@ function validarCarga(o) {
 /** «Empuje» → «Empuje (compartida)», «Empuje (compartida 2)»… si ya existe. Nunca reemplaza una rutina.
     etiqueta: «compartida» (por omisión) o «programa» (Programas listos). */
 function nombreRutinaLibre(estado, nombre, etiqueta) {
-  const et = etiqueta === "programa" ? "programa" : "compartida";
+  const et = etiqueta === "programa" || etiqueta === "sugerida" ? etiqueta : "compartida";
   const usados = new Set(arr(estado && estado.rutinas).map((r) => String(r.nombre || "").trim().toLowerCase()));
   if (!usados.has(nombre.toLowerCase())) return nombre;
   for (let i = 1; i < 1000; i++) {
@@ -2283,6 +2285,103 @@ function planPrograma(estado, id, ahora) {
   return { programa: pr, rutinas: rutinas, creados: creados, reactivados: reactivados, ejercicios: tmp.ejercicios, rutinasNuevas: tmp.rutinas };
 }
 
+/* ── banco de rutinas sugeridas («Hoy te toca …» en Inicio) ──────────────
+   Plantillas que NO están en «Mis rutinas»: solo pasan ahí si la persona las guarda. Mismo formato que PROGRAMAS
+   (n, e: [[código base | "c:"+id de catálogo, series]]) + g (grupos), nivel, min, eq y nota. Lo que toca = la zona con
+   más días sin series de trabajo (pierna = cuádriceps, femoral y glúteo; brazos = bíceps y tríceps). Con menos de 3
+   sesiones con trabajo: cuerpo completo. Armado con Schoenfeld 2017, ACSM, Stronger By Science, RP, Jeff Nippard,
+   PHUL, PPL de r/Fitness y GZCLP: básicos primero, 15–22 series por sesión, barra libre solo en «intermedio». */
+const BANCO = /*BANCO-INICIO*/[
+  { id: "pecho-triceps-1", n: "Pecho y tríceps A", g: ["pecho","triceps","hombro"], nivel: "principiante", min: 45, eq: "maquinas", nota: "Prensas guiadas primero y aislamiento al final: mucho estímulo con técnica fácil", e: [["press_maquina", 4], ["c:smith-machine-incline-bench-press", 3], ["aperturas_polea", 3], ["c:seated-dip-machine", 3], ["ext_polea", 3], ["c:cable-overhead-tricep-extension", 3]] },
+  { id: "pecho-triceps-2", n: "Pecho y tríceps B", g: ["pecho","triceps","hombro"], nivel: "intermedio", min: 60, eq: "barra", nota: "Banca pesada para fuerza, inclinado y aperturas para volumen; tríceps estirado al final", e: [["banca", 4], ["inclinado_manc", 3], ["fondos", 3], ["aperturas_polea", 3], ["frances", 3], ["c:cable-overhead-tricep-extension", 3]] },
+  { id: "empuje-1", n: "Pecho, hombro y tríceps A", g: ["pecho","hombro","triceps"], nivel: "principiante", min: 55, eq: "mixto", nota: "Día de empuje estilo PPL: dos prensas base y luego laterales y tríceps", e: [["press_maquina", 3], ["c:machine-shoulder-press", 3], ["inclinado_manc", 3], ["laterales", 3], ["aperturas_polea", 2], ["ext_polea", 3], ["c:cable-overhead-tricep-extension", 2]] },
+  { id: "empuje-2", n: "Pecho, hombro y tríceps B", g: ["pecho","hombro","triceps"], nivel: "intermedio", min: 60, eq: "barra", nota: "Banca y militar con barra para progresar carga; polea para cerrar sin fatiga", e: [["banca", 4], ["militar", 3], ["c:smith-machine-incline-bench-press", 3], ["c:cable-lateral-raise", 3], ["aperturas_polea", 2], ["c:v-bar-tricep-pushdown", 3], ["ext_cabeza", 2]] },
+  { id: "espalda-biceps-1", n: "Espalda y bíceps A", g: ["espalda","biceps","hombro"], nivel: "principiante", min: 50, eq: "maquinas", nota: "Jalón vertical + remo horizontal: cubre dorsal y espalda media, luego bíceps", e: [["jalon", 4], ["c:chest-supported-machine-row", 3], ["remo_polea", 3], ["c:straight-arm-pulldown", 2], ["face_pull", 2], ["c:cable-curl", 3], ["c:cable-hammer-curl", 2]] },
+  { id: "espalda-biceps-2", n: "Espalda y bíceps B", g: ["espalda","biceps","hombro"], nivel: "intermedio", min: 60, eq: "barra", nota: "Dominadas y remo con barra pesados; curl inclinado trabaja el bíceps estirado", e: [["dominadas", 4], ["remo_barra", 4], ["remo_manc", 3], ["c:close-grip-lat-pulldown", 3], ["c:rear-delt-fly", 2], ["c:incline-db-curl", 3], ["martillo", 2]] },
+  { id: "hombro-brazos-1", n: "Hombro y brazos", g: ["hombro","biceps","triceps"], nivel: "intermedio", min: 55, eq: "mixto", nota: "Las tres cabezas del deltoide y luego brazos alternando bíceps y tríceps", e: [["press_hombro", 3], ["c:cable-lateral-raise", 4], ["c:cable-reverse-fly", 3], ["curl_manc", 3], ["ext_polea", 3], ["c:incline-db-curl", 2], ["c:cable-overhead-tricep-extension", 2]] },
+  { id: "brazos-1", n: "Brazos", g: ["biceps","triceps"], nivel: "principiante", min: 45, eq: "mixto", nota: "Fondos en máquina primero; curls y extensiones en ángulos distintos", e: [["c:seated-dip-machine", 3], ["curl_manc", 3], ["c:cable-overhead-tricep-extension", 3], ["c:incline-db-curl", 3], ["ext_polea", 3], ["martillo", 3]] },
+  { id: "pierna-1", n: "Pierna completa A", g: ["cuadriceps","femoral","gluteo","pantorrilla"], nivel: "principiante", min: 55, eq: "maquinas", nota: "Prensa y rumano en Smith como base; máquinas aíslan sin exigir técnica", e: [["prensa", 4], ["c:smith-machine-rdl", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["c:hip-abduction", 2], ["talones", 3]] },
+  { id: "pierna-2", n: "Pierna completa B", g: ["cuadriceps","femoral","gluteo","pantorrilla"], nivel: "intermedio", min: 60, eq: "barra", nota: "Sentadilla y rumano pesados, búlgara unilateral y aislamiento al final", e: [["sentadilla", 4], ["rumano", 3], ["bulgara", 3], ["curl_femoral", 3], ["ext_cuadriceps", 3], ["c:smith-machine-calf-raise", 3]] },
+  { id: "pierna-cuad-1", n: "Pierna · énfasis cuádriceps", g: ["cuadriceps","gluteo","femoral","pantorrilla"], nivel: "intermedio", min: 55, eq: "mixto", nota: "Hack y prensa cargan el cuádriceps estable; extensión lo termina", e: [["c:hack-squat", 4], ["prensa", 3], ["bulgara", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["talones", 3]] },
+  { id: "pierna-femgluteo-1", n: "Pierna · énfasis femoral y glúteo", g: ["femoral","gluteo","cuadriceps","pantorrilla"], nivel: "intermedio", min: 60, eq: "barra", nota: "Bisagra de cadera pesada + hip thrust; curl sentado estira más el femoral", e: [["rumano", 4], ["hip_thrust", 3], ["c:seated-leg-curl", 3], ["c:reverse-lunge", 3], ["c:hip-abduction", 3], ["talones", 3]] },
+  { id: "gluteo-1", n: "Glúteo A", g: ["gluteo","femoral","cuadriceps"], nivel: "principiante", min: 50, eq: "mixto", nota: "Hip thrust en Smith, rumano y subidas: glúteo en posición estirada y contraída", e: [["c:smith-machine-hip-thrust", 4], ["c:dumbbell-romanian-deadlift", 3], ["c:step-ups", 3], ["c:hip-abduction", 3], ["c:cable-kickback", 3], ["c:seated-leg-curl", 2]] },
+  { id: "gluteo-2", n: "Glúteo B", g: ["gluteo","femoral","cuadriceps"], nivel: "intermedio", min: 55, eq: "barra", nota: "Hip thrust con barra pesado, búlgara y pull-through; abducción al final", e: [["hip_thrust", 4], ["rumano", 3], ["bulgara", 3], ["c:cable-pull-through", 3], ["c:hip-abduction", 3], ["c:cable-kickback", 2]] },
+  { id: "superior-1", n: "Tren superior A", g: ["pecho","espalda","hombro","biceps","triceps"], nivel: "principiante", min: 55, eq: "mixto", nota: "Empuje y jalón alternados en máquina: todo el torso en una sesión", e: [["press_maquina", 3], ["jalon", 3], ["c:machine-shoulder-press", 2], ["c:chest-supported-machine-row", 3], ["laterales", 2], ["curl_manc", 2], ["ext_polea", 2]] },
+  { id: "superior-2", n: "Tren superior B", g: ["pecho","espalda","hombro","biceps","triceps"], nivel: "intermedio", min: 60, eq: "barra", nota: "Estilo PHUL: banca, remo y militar pesados, luego trabajo de volumen", e: [["banca", 4], ["remo_barra", 4], ["militar", 3], ["jalon", 3], ["laterales", 2], ["c:ez-bar-curl", 2], ["c:v-bar-tricep-pushdown", 2]] },
+  { id: "inferior-1", n: "Tren inferior", g: ["femoral","cuadriceps","gluteo","pantorrilla","core"], nivel: "intermedio", min: 60, eq: "mixto", nota: "Peso muerto como básico del día, prensa y zancadas para volumen, y abdomen", e: [["peso_muerto", 3], ["prensa", 3], ["zancadas", 3], ["curl_femoral", 3], ["talones", 3], ["crunch_polea", 3]] },
+  { id: "full-principiante-1", n: "Cuerpo completo · principiante A", g: ["cuadriceps","pecho","espalda","femoral","core"], nivel: "principiante", min: 45, eq: "maquinas", nota: "Un ejercicio por patrón básico en máquina: ideal para 2–3 días por semana", e: [["prensa", 3], ["press_maquina", 3], ["jalon", 3], ["c:seated-leg-curl", 3], ["remo_polea", 3], ["crunch_polea", 2]] },
+  { id: "full-principiante-2", n: "Cuerpo completo · principiante B", g: ["cuadriceps","pecho","espalda","femoral","hombro"], nivel: "principiante", min: 45, eq: "mancuernas", nota: "Solo mancuernas: sentadilla, empuje, remo y bisagra para aprender los básicos", e: [["c:db-goblet-squat", 3], ["c:db-bench-press", 3], ["remo_manc", 3], ["c:dumbbell-romanian-deadlift", 3], ["press_hombro", 2], ["c:reverse-crunches", 2]] },
+  { id: "full-intermedio-1", n: "Cuerpo completo · intermedio", g: ["cuadriceps","pecho","espalda","femoral","hombro"], nivel: "intermedio", min: 60, eq: "barra", nota: "Estilo GZCLP: un básico pesado, secundarios a más reps y accesorios ligeros", e: [["sentadilla", 4], ["banca", 3], ["remo_barra", 3], ["rumano", 3], ["laterales", 2], ["c:hanging-knee-raise", 2]] },
+  { id: "pecho-espalda-1", n: "Pecho y espalda", g: ["pecho","espalda","hombro"], nivel: "principiante", min: 50, eq: "maquinas", nota: "Músculos antagonistas alternados: descansas uno mientras trabaja el otro", e: [["c:smith-machine-incline-bench-press", 3], ["jalon", 3], ["press_maquina", 3], ["c:chest-supported-machine-row", 3], ["aperturas_polea", 2], ["c:straight-arm-pulldown", 2]] },
+  { id: "expres-mancuernas", n: "Exprés 30 · mancuernas", g: ["cuadriceps","pecho","espalda","femoral"], nivel: "principiante", min: 30, eq: "mancuernas", nota: "Cuatro básicos con mancuernas cubren todo el cuerpo en media hora", e: [["c:db-goblet-squat", 3], ["c:db-bench-press", 3], ["remo_manc", 3], ["c:dumbbell-romanian-deadlift", 3]] },
+  { id: "expres-maquinas", n: "Exprés 30 · máquinas", g: ["cuadriceps","pecho","espalda","femoral"], nivel: "principiante", min: 30, eq: "maquinas", nota: "Cuatro máquinas, cero montaje: pierna, empuje, jalón y femoral", e: [["prensa", 3], ["press_maquina", 3], ["jalon", 3], ["c:seated-leg-curl", 3]] },
+  { id: "expres-superior", n: "Exprés 30 · tren superior", g: ["pecho","espalda","hombro"], nivel: "principiante", min: 30, eq: "mixto", nota: "Dos empujes y dos jalones: torso equilibrado cuando hay poco tiempo", e: [["inclinado_manc", 3], ["jalon", 3], ["c:machine-shoulder-press", 3], ["remo_polea", 3]] },
+  { id: "expres-pierna", n: "Exprés 30 · pierna", g: ["cuadriceps","femoral","gluteo"], nivel: "principiante", min: 30, eq: "maquinas", nota: "Prensa, curl, extensión y hip thrust: pierna completa en 30 minutos", e: [["prensa", 3], ["c:seated-leg-curl", 3], ["ext_cuadriceps", 3], ["c:smith-machine-hip-thrust", 3]] },
+]/*BANCO-FIN*/;
+const ZONAS_SUG = [
+  { z: "pecho", g: ["pecho"], t: "pecho" }, { z: "espalda", g: ["espalda"], t: "espalda" },
+  { z: "pierna", g: ["cuadriceps", "femoral", "gluteo"], t: "pierna" }, { z: "hombro", g: ["hombro"], t: "hombro" },
+  { z: "brazos", g: ["biceps", "triceps"], t: "brazos" }
+];
+const TEXTO_ZONA = { pecho: "pecho", espalda: "espalda", pierna: "pierna", hombro: "hombro", brazos: "brazos", superior: "tren superior", completo: "cuerpo completo" };
+function zonaDeGrupo(g) { const z = ZONAS_SUG.find((x) => x.g.indexOf(g) >= 0); return z ? z.z : null; }
+/** Zona de una rutina del banco: pierna + algo de arriba → completo; pecho y espalda juntos → superior; si no, la del grupo principal. */
+function zonaRutinaBanco(r) {
+  const zs = [];
+  for (const g of arr(r.g)) { const z = zonaDeGrupo(g); if (z && zs.indexOf(z) < 0) zs.push(z); }
+  if (zs.indexOf("pierna") >= 0 && zs.length > 1) return "completo";
+  if (zs.indexOf("pecho") >= 0 && zs.indexOf("espalda") >= 0) return "superior";
+  return zs[0] || "completo";
+}
+function zonaQueToca(estado, hoy) {
+  if (!esFecha(hoy)) hoy = fechaLocal();
+  const ses = sesionesValidas(estado).filter((s) => s.fecha <= hoy && tieneTrabajo(s));
+  if (ses.length < 3) return { zona: "completo", dias: null };
+  const ultima = {};
+  for (const s of ses) for (const x of seriesDe(s)) {
+    if (x.tipo !== "trabajo") continue;
+    const e = ejercicioPorId(estado, x.ejercicio_id), z = e && zonaDeGrupo(e.grupo);
+    if (z && (!ultima[z] || s.fecha > ultima[z])) ultima[z] = s.fecha;
+  }
+  let zona = null, dias = -1;
+  for (const z of ZONAS_SUG) { const d = ultima[z.z] ? difDias(ultima[z.z], hoy) : 9999; if (d > dias) { dias = d; zona = z.z; } }
+  return { zona: zona, dias: dias >= 9999 ? null : dias };
+}
+/** Las del banco para hoy: primero las del nivel (principiante con menos de 12 sesiones con trabajo). */
+function sugerenciasBanco(estado, hoy) {
+  const t = zonaQueToca(estado, hoy);
+  const nivel = sesionesValidas(estado).filter(tieneTrabajo).length < 12 ? "principiante" : "intermedio";
+  const extra = { pecho: ["superior"], espalda: ["superior"], hombro: ["superior"], brazos: ["hombro"] }[t.zona] || [];
+  let c = BANCO.filter((r) => zonaRutinaBanco(r) === t.zona).concat(BANCO.filter((r) => extra.indexOf(zonaRutinaBanco(r)) >= 0));
+  if (!c.length) c = BANCO.filter((r) => zonaRutinaBanco(r) === "completo");
+  c = c.map((r, i) => [r, i, zonaRutinaBanco(r) === t.zona ? 0 : 1]).sort((a, b) => (a[2] - b[2]) || ((a[0].nivel === nivel ? 0 : 1) - (b[0].nivel === nivel ? 0 : 1)) || a[1] - b[1]).map((x) => x[0]);
+  return { zona: t.zona, texto: TEXTO_ZONA[t.zona] || t.zona, dias: t.dias, nivel: nivel, rutinas: c };
+}
+function nombreRefBanco(ref) {
+  if (ref.indexOf("c:") === 0) { const c = catalogoDe(ref.slice(2)); return c ? c[1] : null; }
+  const b = baseDe(ref); return b ? b[1] : null;
+}
+/** «Empezar» sin guardar la rutina: ejercicios que faltan se crean (y los retirados vuelven), y la sesión se arma con ellos. */
+function empezarSugerida(estado, id, op) {
+  const r = BANCO.find((x) => x.id === id);
+  if (!r) return null;
+  const plan = planCompartida(estado, datosRutinaPrograma(r), "sugerida");
+  const re = new Set(plan.retirados);
+  const ejercicios = arr(estado.ejercicios).map((e) => (re.has(e.id) ? Object.assign({}, e, { activo: true }) : e)).concat(plan.creados);
+  const tmp = Object.assign({}, estado, { ejercicios: ejercicios });
+  const sesion = empezarSesion(tmp, Object.assign({}, op, { modo: "pares", nombre: r.n, pares: plan.items.filter((i) => i.ejercicio_id).map((i) => [i.ejercicio_id, i.series]) }));
+  return { ejercicios: ejercicios, sesion: sesion, rutina: r };
+}
+/** «Guardar»: igual que un programa de una rutina (nombre libre con «(sugerida)» si ya existe). */
+function guardarSugerida(estado, id, ahora) {
+  const r = BANCO.find((x) => x.id === id);
+  if (!r) return { ok: false };
+  const plan = planCompartida(estado, datosRutinaPrograma(r), "sugerida");
+  const res = aplicarCompartida(estado, plan, { reactivar: true, ahora: ahora || Date.now() });
+  if (res.ok) res.nombre = plan.nombre;
+  return res;
+}
+
 return {
   APP_ID, VERSION_ESQUEMA, GRUPOS, EQUIPOS, DESCANSOS, DIAS_CORTOS, NOMBRES_DIA, NOMBRES_MES, SERIES_MIN, SERIES_MAX, AJUSTES_OMISION, BASE,
   textoGrupo, textoEquipo, nuevoId, dosDig: dos,
@@ -2299,7 +2398,8 @@ return {
   CATALOGO, esCatalogoId, catalogoDe, ilusCatalogo, ejercicioDesdeCatalogo, planCatalogo,
   COMP_MAX_EJ, cargaDeRutina, validarCarga, planCompartida, aplicarCompartida, nombreRutinaLibre, normalNombre,
   balanceMuscular, LOGROS, logrosDe, logrosDelPeriodo, logrosParaCelebrar, sanearVistos,
-  MES_MIN_SESIONES, mesParaAviso, sesionesDelMes, resumenDelMes, PROGRAMAS, planPrograma
+  MES_MIN_SESIONES, mesParaAviso, sesionesDelMes, resumenDelMes, PROGRAMAS, planPrograma,
+  BANCO, zonaRutinaBanco, zonaQueToca, sugerenciasBanco, nombreRefBanco, empezarSugerida, guardarSugerida
 };
 })();
 
@@ -3145,7 +3245,7 @@ function vInicio() {
   const activos = estado.ejercicios.filter((e) => e.activo);
   const nom = estado.perfil && estado.perfil.nombre;
   let h = '<main class="vista"><header class="cab"><div class="t"><span class="fecha">' + esc(L.mayuscula(L.fechaLarga(f))) + "</span>" + tituloCab(nom ? "Hola, " + esc(nom.split(" ")[0]) : "SETRA") + "</div>" + pildora() + "</header>";
-  h += tarjetaHoy(enCurso, activos);        // «Hoy toca …» + Entrenar, justo bajo el saludo (visible sin scroll a 360×740)
+  h += tarjetaHoy(enCurso, activos) + tarjetaSugerida(enCurso);        // «Hoy toca …» + Entrenar, justo bajo el saludo (visible sin scroll a 360×740)
   h += avisosPwa() + avisosInicio(c);
   if (!DEMO && enRecapInicio(f)) h += tarjetaRecap(true);      // del 15 de diciembre al 15 de enero
   // Días sin entrenar + última sesión (mismo cálculo que el aviso)
@@ -3174,6 +3274,33 @@ function vInicio() {
 }
 /** Tarjeta principal de Inicio: lo que toca hoy y el botón Entrenar (abre «¿Cómo empiezas?»). Sin rutinas ofrece
     programas o una sesión libre; con una sesión en curso, Continuar. */
+/* ── Rutina sugerida del banco («Hoy te toca …»): una tarjeta bajo «Hoy toca». Sin sesión en curso, sin haber
+   entrenado hoy y si no se apagó en Ajustes (por teléfono). «Otra» rota; la última empezada no se repite primero. ── */
+const SUG_APAGADA = "rutina-gym-v1:sug-apagada", SUG_ULTIMA = "rutina-gym-v1:sug-ultima";
+const TEXTO_EQUIPO_SUG = { maquinas: "Máquinas", mancuernas: "Mancuernas", mixto: "Máquinas y pesas", barra: "Barra y pesas" };
+function rutinaSugeridaHoy() {
+  const f = hoy(), sg = L.sugerenciasBanco(estado, f), rs = sg.rutinas;
+  if (!rs.length) return null;
+  const ultima = leerLocal(SUG_ULTIMA);
+  const base = rs.length > 1 && rs[0].id === ultima ? 1 : 0;
+  return { sg: sg, r: rs[(base + (ui.sugIdx || 0)) % rs.length] };
+}
+function tarjetaSugerida(enCurso) {
+  if (DEMO || enCurso || leerLocal(SUG_APAGADA) === "1") return "";
+  const f = hoy();
+  if (L.sesionesValidas(estado).some((s) => s.fecha === f && L.tieneTrabajo(s))) return "";
+  const x = rutinaSugeridaHoy();
+  if (!x) return "";
+  const r = x.r, sg = x.sg, nombres = r.e.map((it) => L.nombreRefBanco(it[0])).filter(Boolean);
+  const tiene = !!L.rutinaQueToca(estado);
+  const kicker = sg.dias == null && sg.zona === "completo" ? "Rutina sugerida · para empezar" : tiene ? "¿Prefieres otra? · " + (sg.dias != null ? sg.dias + (sg.dias === 1 ? " día" : " días") + " sin " + sg.texto : "aún no entrenas " + sg.texto) : "Rutina sugerida · hoy te toca " + sg.texto;
+  return '<section class="tarjeta col sug-tarjeta" aria-label="Rutina sugerida: ' + esc(r.n) + '"><span class="kicker">' + esc(kicker) + "</span><h2>" + esc(r.n) + '</h2><span class="pequeno tenue">' +
+    esc(nombres.length + " ejercicios · ~" + r.min + " min · " + (TEXTO_EQUIPO_SUG[r.eq] || "Pesas") + " · " + L.mayuscula(r.nivel)) + '</span><span class="mini tenue resumen-rut">' + esc(nombres.join(", ")) + "</span>" +
+    (r.nota ? '<span class="pequeno">' + esc(r.nota) + "</span>" : "") +
+    '<div class="fila" style="gap:8px;flex-wrap:wrap"><button class="btn prim" style="flex:1 1 auto" data-a="sugEmpezar" data-id="' + esc(r.id) + '">Empezar</button>' +
+    (sg.rutinas.length > 1 ? '<button class="btn" data-a="sugOtra">' + ic("repetir", 18) + " Otra</button>" : "") +
+    '<button class="btn" data-a="sugGuardar" data-id="' + esc(r.id) + '">Guardar</button></div></section>';
+}
 function tarjetaHoy(enCurso, activos) {
   const f = hoy();
   if (enCurso) {
@@ -4901,6 +5028,7 @@ function vAjustes() {
   } else if (!DEMO) {
     h += '<section class="tarjeta col"><h2>App</h2>' + notaSuelto() + "</section>";
   }
+  if (!DEMO) h += '<section class="tarjeta col"><h2>Rutinas sugeridas</h2><span class="pequeno tenue">En Inicio, una rutina lista según lo que te toca (lo que llevas más días sin entrenar).</span><button class="btn ancho" data-a="sugAjuste" aria-pressed="' + (leerLocal(SUG_APAGADA) !== "1") + '">' + (leerLocal(SUG_APAGADA) === "1" ? "Mostrar sugerencias en Inicio" : "Ocultar sugerencias en Inicio") + "</button></section>";
   if (!DEMO) h += '<section class="tarjeta col"><h2>Primeros pasos</h2><span class="pequeno tenue">Un recorrido corto por Ejercicios, Rutinas, Entrenar y Progreso.</span><button class="btn ancho" data-a="tourVer">Ver la guía otra vez</button></section>';
   h += '<section class="tarjeta col" style="gap:12px"><h2>Constancia y progresión</h2><div class="campo"><span>Días habituales</span><div class="chips dias">' + L.DIAS_CORTOS.map((d, i) => '<button class="chip" data-a="diaHab" data-d="' + (i + 1) + '" aria-pressed="' + (aj.dias_habituales.indexOf(i + 1) >= 0) + '" aria-label="' + L.NOMBRES_DIA[i] + '">' + d + "</button>").join("") + "</div></div>" +
     ajusteNum("aviso_dias", "Aviso desde", aj.aviso_dias + " días habituales sin ir", "Sale en Inicio.") +
@@ -5006,6 +5134,25 @@ const A = {
   mes(el) { ui.mes = L.mesSumar(ui.mes || hoy().slice(0, 7), +el.dataset.d); ui.diaSel = null; render(); },
   dia(el) { ui.diaSel = el.dataset.f; render(); },
   entrenar() { abrirCapa("hoja", hojaEntrenar()); },
+  sugOtra() { ui.sugIdx = (ui.sugIdx || 0) + 1; render(); },
+  sugEmpezar(el) {
+    if (L.sesionEnCurso(estado)) { const c = L.sesionEnCurso(estado); ir("sesion", { id: c.id }); toast("Ya hay una sesión en curso: termínala antes de empezar otra"); return; }
+    const x = L.empezarSugerida(estado, el.dataset.id, { hoy: hoy(), ahora: Date.now() });
+    if (!x || !x.sesion.ejercicios.length) { toast("No se pudo armar la rutina"); return; }
+    if (!cambiar((d) => { d.ejercicios = x.ejercicios; d.sesiones.push(x.sesion); }, true)) return;
+    guardarLocal(SUG_ULTIMA, x.rutina.id); ui.sugIdx = 0; statSumar("se");
+    ui.abierto[x.sesion.id] = 0;
+    cerrarHojas();
+    ir("sesion", { id: x.sesion.id });
+  },
+  async sugGuardar(el) {
+    const res = L.guardarSugerida(estado, el.dataset.id, Date.now());
+    if (!res.ok) { toast("No se pudo guardar la rutina"); return; }
+    if (!cambiar((d) => { d.ejercicios = res.ejercicios; d.rutinas = res.rutinas; }, true)) return;
+    statSumar("sg");
+    toast("«" + res.nombre + "» quedó en Ejercicios › Rutinas");
+  },
+  sugAjuste() { guardarLocal(SUG_APAGADA, leerLocal(SUG_APAGADA) === "1" ? "0" : "1"); render(); },
   empezar(el) {
     if (ui.vista === "rutina" && ui.rutina) {           // desde el editor: primero se guardan sus cambios
       const g = guardarBorradorRutina(ui.rutina);
@@ -5674,7 +5821,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "8506dd2e57"; /*VERSION-APP*/
+const VERSION_APP = "1549faf8f9"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5702,7 +5849,7 @@ const DEP_GUIA = (() => {
    desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
    GET salió (mejor esfuerzo). Parámetros documentados en apps-script/contador.gs. País: solo por la zona horaria del teléfono. */
 const STATS_CLAVE = "rutina-gym-v1:stats";
-const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er"];
+const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg"];
 const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "man", "comp"];
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
