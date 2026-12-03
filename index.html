@@ -2333,29 +2333,68 @@ function zonaRutinaBanco(r) {
   if (zs.indexOf("pecho") >= 0 && zs.indexOf("espalda") >= 0) return "superior";
   return zs[0] || "completo";
 }
+/** Meta de frecuencia: unas 2 veces por semana → cada 3,5 días; hombro y brazos 4 (también trabajan de rebote). */
+const META_ZONA = { pecho: 3.5, espalda: 3.5, pierna: 3.5, hombro: 4, brazos: 4 };
+/** Días desde la última serie de trabajo (no calentamiento) por zona, contando el grupo principal Y los secundarios
+    del ejercicio. null = sin registros. Solo zonas musculares (no superior ni completo). */
+function diasPorZona(estado, hoy) {
+  if (!esFecha(hoy)) hoy = fechaLocal();
+  const ultima = {};
+  for (const s of sesionesValidas(estado)) {
+    if (s.fecha > hoy) continue;
+    for (const x of seriesDe(s)) {
+      if (x.tipo !== "trabajo") continue;
+      const e = ejercicioPorId(estado, x.ejercicio_id);
+      if (!e) continue;
+      for (const g of [e.grupo].concat(arr(e.secundarios))) {
+        const z = zonaDeGrupo(g);
+        if (z && (!ultima[z] || s.fecha > ultima[z])) ultima[z] = s.fecha;
+      }
+    }
+  }
+  const r = {};
+  for (const z of ZONAS_SUG) r[z.z] = ultima[z.z] ? Math.max(0, difDias(ultima[z.z], hoy)) : null;
+  return r;
+}
+/** Con menos de 3 sesiones con trabajo: cuerpo completo. Si no, la zona más atrasada respecto a su meta
+    (días sin entrenarla ÷ META_ZONA); las nunca entrenadas van primero; nunca una entrenada hoy o ayer (menos de 2 días)
+    salvo que todas lo estén. Empate: el orden de ZONAS_SUG. */
 function zonaQueToca(estado, hoy) {
   if (!esFecha(hoy)) hoy = fechaLocal();
   const ses = sesionesValidas(estado).filter((s) => s.fecha <= hoy && tieneTrabajo(s));
   if (ses.length < 3) return { zona: "completo", dias: null };
-  const ultima = {};
-  for (const s of ses) for (const x of seriesDe(s)) {
-    if (x.tipo !== "trabajo") continue;
-    const e = ejercicioPorId(estado, x.ejercicio_id), z = e && zonaDeGrupo(e.grupo);
-    if (z && (!ultima[z] || s.fecha > ultima[z])) ultima[z] = s.fecha;
-  }
-  let zona = null, dias = -1;
-  for (const z of ZONAS_SUG) { const d = ultima[z.z] ? difDias(ultima[z.z], hoy) : 9999; if (d > dias) { dias = d; zona = z.z; } }
-  return { zona: zona, dias: dias >= 9999 ? null : dias };
+  const dz = diasPorZona(estado, hoy);
+  let cand = ZONAS_SUG.filter((z) => dz[z.z] == null || dz[z.z] >= 2);
+  if (!cand.length) cand = ZONAS_SUG;
+  let zona = null, mejor = -1;
+  for (const z of cand) { const p = dz[z.z] == null ? Infinity : dz[z.z] / META_ZONA[z.z]; if (p > mejor) { mejor = p; zona = z.z; } }
+  return { zona: zona, dias: dz[zona], meta: META_ZONA[zona] };
+}
+const EXTRA_SUG = { pecho: ["superior"], espalda: ["superior"], hombro: ["superior"], brazos: ["hombro"] };
+function nivelSug(estado) { return sesionesValidas(estado).filter(tieneTrabajo).length < 12 ? "principiante" : "intermedio"; }
+/** Ordena: primero las de la zona exacta, luego las del nivel; si no, el orden del banco. */
+function ordenarSug(c, zona, nivel) {
+  return c.map((r, i) => [r, i, zonaRutinaBanco(r) === zona ? 0 : 1]).sort((a, b) => (a[2] - b[2]) || ((a[0].nivel === nivel ? 0 : 1) - (b[0].nivel === nivel ? 0 : 1)) || a[1] - b[1]).map((x) => x[0]);
 }
 /** Las del banco para hoy: primero las del nivel (principiante con menos de 12 sesiones con trabajo). */
 function sugerenciasBanco(estado, hoy) {
   const t = zonaQueToca(estado, hoy);
-  const nivel = sesionesValidas(estado).filter(tieneTrabajo).length < 12 ? "principiante" : "intermedio";
-  const extra = { pecho: ["superior"], espalda: ["superior"], hombro: ["superior"], brazos: ["hombro"] }[t.zona] || [];
+  const nivel = nivelSug(estado);
+  const extra = EXTRA_SUG[t.zona] || [];
   let c = BANCO.filter((r) => zonaRutinaBanco(r) === t.zona).concat(BANCO.filter((r) => extra.indexOf(zonaRutinaBanco(r)) >= 0));
   if (!c.length) c = BANCO.filter((r) => zonaRutinaBanco(r) === "completo");
-  c = c.map((r, i) => [r, i, zonaRutinaBanco(r) === t.zona ? 0 : 1]).sort((a, b) => (a[2] - b[2]) || ((a[0].nivel === nivel ? 0 : 1) - (b[0].nivel === nivel ? 0 : 1)) || a[1] - b[1]).map((x) => x[0]);
-  return { zona: t.zona, texto: TEXTO_ZONA[t.zona] || t.zona, dias: t.dias, nivel: nivel, rutinas: c };
+  c = ordenarSug(c, t.zona, nivel);
+  return { zona: t.zona, texto: TEXTO_ZONA[t.zona] || t.zona, dias: t.dias, meta: t.meta, nivel: nivel, rutinas: c, elegida: false };
+}
+/** Las del banco para una zona elegida a mano (pecho … brazos, superior o completo): solo las de esa zona;
+    si no hay ninguna, las que también la trabajan (EXTRA_SUG) y al final las de cuerpo completo. */
+function sugerenciasZona(estado, hoy, zona) {
+  const nivel = nivelSug(estado);
+  let c = BANCO.filter((r) => zonaRutinaBanco(r) === zona);
+  if (!c.length) c = BANCO.filter((r) => (EXTRA_SUG[zona] || []).indexOf(zonaRutinaBanco(r)) >= 0);
+  if (!c.length) c = BANCO.filter((r) => zonaRutinaBanco(r) === "completo");
+  const dz = diasPorZona(estado, hoy);
+  return { zona: zona, texto: TEXTO_ZONA[zona] || zona, dias: zona in dz ? dz[zona] : null, meta: META_ZONA[zona] || null, nivel: nivel, rutinas: ordenarSug(c, zona, nivel), elegida: true };
 }
 function nombreRefBanco(ref) {
   if (ref.indexOf("c:") === 0) { const c = catalogoDe(ref.slice(2)); return c ? c[1] : null; }
@@ -2399,7 +2438,8 @@ return {
   COMP_MAX_EJ, cargaDeRutina, validarCarga, planCompartida, aplicarCompartida, nombreRutinaLibre, normalNombre,
   balanceMuscular, LOGROS, logrosDe, logrosDelPeriodo, logrosParaCelebrar, sanearVistos,
   MES_MIN_SESIONES, mesParaAviso, sesionesDelMes, resumenDelMes, PROGRAMAS, planPrograma,
-  BANCO, zonaRutinaBanco, zonaQueToca, sugerenciasBanco, nombreRefBanco, empezarSugerida, guardarSugerida
+  BANCO, zonaRutinaBanco, zonaQueToca, sugerenciasBanco, nombreRefBanco, empezarSugerida, guardarSugerida,
+  ZONAS_SUG, TEXTO_ZONA, META_ZONA, diasPorZona, sugerenciasZona
 };
 })();
 
@@ -3278,8 +3318,9 @@ function vInicio() {
    entrenado hoy y si no se apagó en Ajustes (por teléfono). «Otra» rota; la última empezada no se repite primero. ── */
 const SUG_APAGADA = "rutina-gym-v1:sug-apagada", SUG_ULTIMA = "rutina-gym-v1:sug-ultima";
 const TEXTO_EQUIPO_SUG = { maquinas: "Máquinas", mancuernas: "Mancuernas", mixto: "Máquinas y pesas", barra: "Barra y pesas" };
+/* «Elige» fija ui.sugZona (null = la recomendada); vive solo en memoria y vuelve a la recomendada al recargar. */
 function rutinaSugeridaHoy() {
-  const f = hoy(), sg = L.sugerenciasBanco(estado, f), rs = sg.rutinas;
+  const f = hoy(), sg = ui.sugZona ? L.sugerenciasZona(estado, f, ui.sugZona) : L.sugerenciasBanco(estado, f), rs = sg.rutinas;
   if (!rs.length) return null;
   const ultima = leerLocal(SUG_ULTIMA);
   const base = rs.length > 1 && rs[0].id === ultima ? 1 : 0;
@@ -3293,14 +3334,28 @@ function tarjetaSugerida(enCurso) {
   if (!x) return "";
   const r = x.r, sg = x.sg, nombres = r.e.map((it) => L.nombreRefBanco(it[0])).filter(Boolean);
   const kicker = "¿Necesitas una rutina?";
-  const motivo = sg.dias == null && sg.zona === "completo" ? "Esta tiene lo que necesitas para empezar: trabaja todo el cuerpo."
-    : "Esta tiene lo que necesitas: " + (sg.dias != null ? "llevas " + sg.dias + (sg.dias === 1 ? " día" : " días") + " sin entrenar " : "aún no has entrenado ") + sg.texto + ".";
+  const motivo = sg.elegida ? (L.zonaRutinaBanco(r) === sg.zona ? "Rutina para entrenar " + sg.texto + "." : "Esta rutina también trabaja " + sg.texto + ".")
+    : sg.dias == null && sg.zona === "completo" ? "Esta tiene lo que necesitas para empezar: trabaja todo el cuerpo."
+    : sg.dias != null ? "Esta tiene lo que necesitas: llevas " + sg.dias + (sg.dias === 1 ? " día" : " días") + " sin entrenar " + sg.texto + "; lo ideal es 2 veces por semana."
+    : "Esta tiene lo que necesitas: aún no has entrenado " + sg.texto + ".";
   return '<section class="tarjeta col sug-tarjeta" aria-label="Rutina sugerida: ' + esc(r.n) + '"><span class="kicker">' + esc(kicker) + "</span><h2>" + esc(r.n) + "</h2><span>" + esc(motivo) + '</span><span class="pequeno tenue">' +
     esc(nombres.length + " ejercicios · ~" + r.min + " min · " + (TEXTO_EQUIPO_SUG[r.eq] || "Pesas") + " · " + L.mayuscula(r.nivel)) + '</span><span class="mini tenue resumen-rut">' + esc(nombres.join(", ")) + "</span>" +
     (r.nota ? '<span class="pequeno">' + esc(r.nota) + "</span>" : "") +
     '<div class="fila" style="gap:8px;flex-wrap:wrap"><button class="btn prim" style="flex:1 1 auto" data-a="sugEmpezar" data-id="' + esc(r.id) + '">Empezar</button>' +
     (sg.rutinas.length > 1 ? '<button class="btn" data-a="sugOtra">' + ic("repetir", 18) + " Otra</button>" : "") +
-    '<button class="btn" data-a="sugGuardar" data-id="' + esc(r.id) + '">Guardar</button></div></section>';
+    '<button class="btn" data-a="sugElegir" aria-label="Elige qué quieres entrenar">' + ic("abajo", 18) + " Elige</button></div></section>";
+}
+/* Hoja de «Elige»: la recomendada y cada zona, con cuántos días lleva sin entrenarse (solo las zonas musculares). */
+function hojaElegirZona() {
+  const dz = L.diasPorZona(estado, hoy()), act = ui.sugZona || null;
+  const cuando = (d) => d == null ? "Sin registros" : d === 0 ? "Última vez hoy" : d === 1 ? "Última vez ayer" : "Última vez hace " + d + " días";
+  const op = (z, titulo, sub) => '<button class="opcion" data-a="sugZona" data-z="' + (z || "") + '"' + (act === z ? ' aria-current="true"' : "") +
+    '><span class="txt"><b>' + esc(titulo) + "</b>" + (sub ? '<small class="tenue">' + esc(sub) + "</small>" : "") + "</span>" + (act === z ? ic("check") : "") + "</button>";
+  let h = '<div class="fila entre"><h2 style="font-size:20px;font-weight:700">¿Qué quieres entrenar?</h2><button class="icono" data-a="cerrarCapa" data-capa="{capa}" aria-label="Cerrar">' + ic("x") + "</button></div>";
+  h += op(null, "Recomendada", "Lo que más te hace falta entrenar hoy");
+  for (const z of L.ZONAS_SUG) h += op(z.z, L.mayuscula(L.TEXTO_ZONA[z.z]), cuando(dz[z.z]));
+  h += op("superior", "Tren superior", "Pecho, espalda, hombro y brazos") + op("completo", "Cuerpo completo", "Pierna y tren superior en una sesión");
+  return h;
 }
 function tarjetaHoy(enCurso, activos) {
   const f = hoy();
@@ -3312,7 +3367,9 @@ function tarjetaHoy(enCurso, activos) {
       esc(cuando + (pr.total ? (cuando ? " · " : "") + pr.texto : "")) + '</span><button class="btn prim grande" data-a="ir" data-v="sesion" data-id="' + esc(enCurso.id) + '">Continuar sesión</button></section>';
   }
   if (!activos.length) {
-    return '<section class="tarjeta hoy col"><h2>Todavía no hay ejercicios</h2><span class="tenue">Empieza con la lista base o arma la tuya.</span><button class="btn prim ancho" data-a="sembrar">Cargar la lista base (32 ejercicios comunes)</button><button class="btn ancho" data-a="nuevoEj">Crear los míos</button></section>';
+    const nCat = catalogoSinUsar(false).length;   // 0 en DEMO: la tarjeta queda como antes
+    return '<section class="tarjeta hoy col"><h2>Todavía no hay ejercicios</h2><span class="tenue">' + (nCat ? "Carga la lista base, elige del catálogo o crea los tuyos." : "Empieza con la lista base o arma la tuya.") +
+      '</span><button class="btn prim ancho" data-a="sembrar">Cargar la lista base (32 ejercicios comunes)</button>' + (nCat ? '<button class="btn ancho" data-a="ir" data-v="ejercicios">Elegir del catálogo (' + nCat + " con imagen)</button>" : "") + '<button class="btn ancho" data-a="nuevoEj">Crear los míos</button></section>';
   }
   const toca = L.rutinaQueToca(estado);
   if (toca) {
@@ -4507,16 +4564,37 @@ function ultimasFechas() {
   for (const s of L.sesionesValidas(estado)) for (const x of L.seriesDe(s)) if (x.tipo === "trabajo" && (!m[x.ejercicio_id] || s.fecha > m[x.ejercicio_id])) m[x.ejercicio_id] = s.fecha;
   return m;
 }
-function listaEjerciciosHtml(accion, extra, hayCatalogo) {
+/* Ejercicios del catálogo que aún no están en tu lista (ni retirados: un retirado no vuelve a salir), por nombre.
+   Se muestran junto a los tuyos sin copiarse: se copian a tu lista recién cuando tocas uno. En DEMO no salen.
+   Un Set de catalogo_id y de nombres normalizados por render: evita llamar planCatalogo por cada fila. */
+function catalogoSinUsar(conFiltros) {
+  if (DEMO) return [];
+  const ids = new Set(), nombres = new Set();
+  for (const e of estado.ejercicios) { if (e.catalogo_id) ids.add(e.catalogo_id); nombres.add(L.normalNombre(e.nombre)); }
+  const q = conFiltros ? L.normalNombre(ui.buscar) : "", g = conFiltros ? ui.grupo : null;
+  return L.CATALOGO.filter((c) => !ids.has(c[0]) && (!g || c[2] === g || c[3].indexOf(g) >= 0)).map((c) => ({ c, n: L.normalNombre(c[1]) }))
+    .filter((x) => !nombres.has(x.n) && (!q || x.n.indexOf(q) >= 0)).map((x) => x.c).sort((a, b) => a[1].localeCompare(b[1], "es"));
+}
+/** La lista de la pestaña Ejercicios (también al escribir en el buscador): tus ejercicios y luego los del catálogo sin usar. */
+function listaEjVistaHtml() { return listaEjerciciosHtml("ir", ' data-v="ficha"', "verCatalogo"); }
+/* catAccion: si viene, después de tus ejercicios van los del catálogo sin usar (filas iguales; al tocar, data-a=catAccion).
+   hayCatalogo: solo DEMO, en Agregar ejercicio (el catálogo va aparte, debajo). */
+function listaEjerciciosHtml(accion, extra, catAccion, hayCatalogo) {
   const fechas = ultimasFechas(), f = hoy(), q = ui.buscar.trim().toLowerCase();
   const sinTilde = (t) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
   let lista = estado.ejercicios.filter((e) => (ui.verRetirados ? !e.activo : e.activo) && (!ui.grupo || e.grupo === ui.grupo || e.secundarios.indexOf(ui.grupo) >= 0) && (!q || sinTilde(e.nombre.toLowerCase()).indexOf(sinTilde(q)) >= 0));
   lista.sort((a, b) => (fechas[b.id] || "").localeCompare(fechas[a.id] || "") || a.nombre.localeCompare(b.nombre, "es"));
-  if (!lista.length) return '<p class="tenue" style="text-align:center">' + (q && hayCatalogo ? "No está en tu lista: búscalo abajo, en el catálogo."
+  const cat = catAccion && !ui.verRetirados ? catalogoSinUsar(true) : [];
+  if (!lista.length && !cat.length) return '<p class="tenue" style="text-align:center">' + (q && hayCatalogo ? "No está en tu lista: búscalo abajo, en el catálogo."
     : ui.grupo && !ui.verRetirados ? "Nada" + (q ? " con ese nombre" : "") + " en " + esc(L.textoGrupo(ui.grupo)) + ' · <button class="btn texto" data-a="grupo" data-g="">Ver en Todos</button>'
     : q ? 'Nada con ese nombre. <button class="btn texto" data-a="nuevoEj">Créalo</button>' : ui.verRetirados ? "No hay ejercicios retirados." : "No hay ejercicios en este grupo.") + "</p>";
   return '<div class="lista">' + lista.map((e) => '<button class="it" data-a="' + accion + '" data-id="' + esc(e.id) + '"' + (extra || "") + '><span class="miniatura" style="width:40px;height:40px;border-radius:10px">' + miniFoto(e, 20) + '</span><span class="txt"><b>' + esc(e.nombre) +
-    "</b><span>" + esc(L.textoGrupo(e.grupo) + " · " + L.textoEquipo(e.equipo) + (fechas[e.id] ? " · " + L.hace(fechas[e.id], f) : "")) + "</span></span>" + (e.destacado ? '<span style="color:var(--accent)">' + ic("estrella", 18) + "</span>" : "") + "</button>").join("") + "</div>";
+    "</b><span>" + esc(L.textoGrupo(e.grupo) + " · " + L.textoEquipo(e.equipo) + (fechas[e.id] ? " · " + L.hace(fechas[e.id], f) : "")) + "</span></span>" + (e.destacado ? '<span style="color:var(--accent)">' + ic("estrella", 18) + "</span>" : "") + "</button>").join("") +
+    cat.map((c) => {
+      const il = L.ilusCatalogo(c[0]);
+      return '<button class="it" data-a="' + catAccion + '" data-cid="' + esc(c[0]) + '"><span class="miniatura" style="width:40px;height:40px;border-radius:10px">' + (il ? '<img src="' + il[il.length - 1] + '" alt="" loading="lazy">' : ic("ejercicios", 20, 1.6)) +
+        '</span><span class="txt"><b>' + esc(c[1]) + "</b><span>" + esc(L.textoGrupo(c[2]) + " · " + L.textoEquipo(c[4])) + "</span></span></button>";
+    }).join("") + "</div>";
 }
 function filtrosHtml(conCatalogo) {
   const buscar = '<input class="buscar" type="search" placeholder="Buscar ejercicio" aria-label="Buscar ejercicio" data-i="buscar" value="' + esc(ui.buscar) + '">';
@@ -4538,10 +4616,12 @@ function vEjercicios() {
     return h + "</main>";
   }
   const activos = estado.ejercicios.filter((e) => e.activo).length, retirados = estado.ejercicios.length - activos;
-  if (!activos && !ui.verRetirados) {
+  /* Sin ejercicios propios igual se ve el catálogo; la tarjeta vacía solo sale si no queda nada que mostrar (o en DEMO). */
+  if (!activos && !ui.verRetirados && !catalogoSinUsar(false).length) {
     h += '<section class="tarjeta col"><h2>Todavía no hay ejercicios</h2><span class="tenue">Empieza con una lista lista para usar o arma la tuya desde cero.</span><button class="btn prim ancho" data-a="sembrar">Cargar la lista base (32 ejercicios comunes)</button><button class="btn ancho" data-a="abrirCatalogo">Agregar desde el catálogo</button><button class="btn ancho" data-a="nuevoEj">Crear los míos</button><span class="mini tenue">Luego puedes editar o retirar cualquiera.</span></section>';
   } else {
-    h += filtrosHtml(!ui.verRetirados) + '<span class="mini tenue">' + (ui.verRetirados ? "Retirados: su historial se conserva" : "Recientes primero") + '</span><div id="lista-ej">' + listaEjerciciosHtml("ir", ' data-v="ficha"') + "</div>";
+    /* El botón «+ Catálogo» ya no hace falta: el catálogo sale en la lista. En DEMO se deja como estaba. */
+    h += filtrosHtml(DEMO && !ui.verRetirados) + '<span class="mini tenue">' + (ui.verRetirados ? "Retirados: su historial se conserva" : "Recientes primero") + '</span><div id="lista-ej">' + listaEjVistaHtml() + "</div>";
   }
   h += '<button class="btn prim ancho" data-a="nuevoEj">' + ic("plus", 18) + " Crear ejercicio</button>";
   if (retirados || ui.verRetirados) h += '<button class="btn texto ancho" data-a="verRetirados">' + (ui.verRetirados ? "Ver activos" : "Ver retirados (" + retirados + ")") + "</button>";
@@ -4692,9 +4772,12 @@ function catalogoParaElegir() {
   return L.CATALOGO.filter((c) => (!ui.grupo || c[2] === ui.grupo || c[3].indexOf(ui.grupo) >= 0) && L.normalNombre(c[1]).indexOf(q) >= 0)
     .map((c) => ({ c, p: L.planCatalogo(estado, c[0]) })).filter((x) => x.p && x.p.accion !== "tiene");
 }
+/* Fuera de DEMO, el catálogo sin usar va completo debajo de tus ejercicios, igual que en la pestaña Ejercicios;
+   al tocar uno se suma a tu lista y se usa (usarCatalogo). En DEMO queda como antes («Del catálogo» al buscar). */
 function listaElegirHtml() {
+  if (!DEMO) return listaEjerciciosHtml("elegido", "", "usarCatalogo");
   const cat = catalogoParaElegir();
-  let h = listaEjerciciosHtml("elegido", "", cat.length > 0);
+  let h = listaEjerciciosHtml("elegido", "", null, cat.length > 0);
   if (cat.length) {
     h += '<h2 class="sub-cat">Del catálogo</h2><div class="lista">' + cat.slice(0, 30).map(({ c, p }) => {
       const il = L.ilusCatalogo(c[0]);
@@ -5136,6 +5219,8 @@ const A = {
   dia(el) { ui.diaSel = el.dataset.f; render(); },
   entrenar() { abrirCapa("hoja", hojaEntrenar()); },
   sugOtra() { ui.sugIdx = (ui.sugIdx || 0) + 1; render(); },
+  sugElegir() { abrirCapa("hoja", hojaElegirZona()); },
+  sugZona(el) { ui.sugZona = el.dataset.z || null; ui.sugIdx = 0; cerrarHojas(); render(); },
   sugEmpezar(el) {
     if (L.sesionEnCurso(estado)) { const c = L.sesionEnCurso(estado); ir("sesion", { id: c.id }); toast("Ya hay una sesión en curso: termínala antes de empezar otra"); return; }
     const x = L.empezarSugerida(estado, el.dataset.id, { hoy: hoy(), ahora: Date.now() });
@@ -5404,6 +5489,12 @@ const A = {
   verRetirados() { ui.verRetirados = !ui.verRetirados; render(); },
   sembrar() { const n = L.sembrar(estado.ejercicios, Date.now()); if (!n.length) { toast("Ya tienes toda la lista base"); return; } cambiar((d) => { d.ejercicios = d.ejercicios.concat(n); }); toast(n.length + " ejercicios agregados"); },
   abrirCatalogo() { ui.buscar = ""; ir("catalogo", {}); },
+  /* Fila del catálogo en la pestaña Ejercicios: recién al tocarla se copia a tu lista, y se abre su ficha. */
+  verCatalogo(el) {
+    const p = L.planCatalogo(estado, el.dataset.cid); if (!p) return;
+    if (p.accion === "crear") { if (!cambiar((d) => { d.ejercicios = d.ejercicios.concat([p.ejercicio]); }, true)) return; statSumar("ca"); }
+    ir("ficha", { id: p.ejercicio.id });
+  },
   agregarCatalogo(el) {
     const p = L.planCatalogo(estado, el.dataset.cid);
     if (!p) return;
@@ -5586,7 +5677,7 @@ function vBienvenida() {
   const grande = 'style="height:60px;font-size:22px;border-radius:14px"';
   let h = '<main class="vista" style="padding-top:28px;gap:18px">' + puntos;
   if (paso === 1) {
-    h += '<div style="padding:6px 0 2px">' + logoSetra(104) + '</div><div class="col" style="gap:4px"><h1 style="margin:0;font-size:28px">¡Hola! Esto es Setra</h1><span class="tenue">Tu registro de gimnasio, sin internet. Ya vienen 32 ejercicios comunes.</span></div>' +
+    h += '<div style="padding:6px 0 2px">' + logoSetra(104) + '</div><div class="col" style="gap:4px"><h1 style="margin:0;font-size:28px">¡Hola! Esto es Setra</h1><span class="tenue">Tu registro de gimnasio, sin internet. ' + (DEMO ? "Ya vienen 32 ejercicios comunes." : "Ya vienen más de 130 ejercicios con imagen.") + '</span></div>' +
       '<label class="campo" style="font-size:15px">¿Cómo te llamas?<input class="entrada" ' + grande + ' id="bv-nombre" maxlength="40" autocapitalize="words" autocomplete="given-name" enterkeyhint="next" data-enter="bvNombre" data-enfocar value="' + esc(pf.nombre) + '"></label>' +
       '<div class="campo" style="font-size:15px"><span>Figura para tu mapa muscular <span class="tenue">(opcional)</span></span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div><span class="mini tenue">También la usamos, sin tu nombre, para estadísticas anónimas de la app.</span></div>' +
       '<p class="error" id="bv-error" role="alert"></p><button class="btn prim grande" data-a="bvNombre">Siguiente</button>' +
@@ -5790,7 +5881,7 @@ document.addEventListener("input", (ev) => {
   if (el.dataset && el.dataset.i === "buscar") {
     ui.buscar = el.value;
     const cont = $("#lista-ej");
-    if (cont) cont.innerHTML = ui.vista === "elegir" ? listaElegirHtml() : ui.vista === "catalogo" ? listaCatalogoHtml() : listaEjerciciosHtml("ir", ' data-v="ficha"');
+    if (cont) cont.innerHTML = ui.vista === "elegir" ? listaElegirHtml() : ui.vista === "catalogo" ? listaCatalogoHtml() : listaEjVistaHtml();
     cargarFotos();
   } else if (el.dataset && el.dataset.i === "rutinaNombre" && ui.rutina) ui.rutina.nombre = el.value;
   else if (el.matches && el.matches('input[data-c="valor"]')) { try { fijarValor(el, false); } catch (e) { console.error(e); } }
@@ -5822,7 +5913,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "da53484af1"; /*VERSION-APP*/
+const VERSION_APP = "859dcddb38"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
