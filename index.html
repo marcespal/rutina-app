@@ -465,6 +465,8 @@ svg.graf text{fill:var(--muted);font-size:10px;font-family:inherit}
   max-width:calc(100% - 32px);display:flex;gap:12px;align-items:center;box-shadow:0 4px 16px rgba(0,0,0,.2)}
 .toast button{border:0;background:transparent;color:var(--bg);font-weight:700;text-decoration:underline;min-height:36px}
 .bloqueo{position:fixed;inset:0;background:var(--bg);z-index:70;display:flex;flex-direction:column;justify-content:center;gap:14px;padding:24px}
+.bloqueo.ya-instalada{align-items:center}
+.bloqueo.ya-instalada>*{width:100%;max-width:440px}
 .mapa-figs{display:flex;justify-content:center;align-items:flex-end;gap:14px}
 .mapa-figs svg{height:270px;width:auto;max-width:48%;display:block}
 .mapa-figs .mp-c{fill:var(--mapa-piel);stroke:var(--mapa-borde);stroke-width:5;stroke-linejoin:round}
@@ -5927,7 +5929,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "54edb0d72b"; /*VERSION-APP*/
+const VERSION_APP = "04bd00fa87"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -6814,7 +6816,7 @@ function refrescarGuia() {
 /** Al abrir: la guía sale sola si corresponde (no en computadora salvo prueba, no con sesión en curso). */
 function mostrarGuiaSiToca() {
   try {
-    if (GUIA.mostradaEnCarga || !guiaDisponible() || !estado || ui.vista === "rescate" || L.sesionEnCurso(estado)) return false;
+    if (GUIA.mostradaEnCarga || document.getElementById("ya-instalada") || !guiaDisponible() || !estado || ui.vista === "rescate" || L.sesionEnCurso(estado)) return false;
     if (!DEP_GUIA.v && (guiaPospuesta() || (contextoGuia().tipo === "escritorio" && !PWA.aviso))) return false;
     if (capas.length) return false;
     GUIA.mostradaEnCarga = true;
@@ -6879,11 +6881,55 @@ function mostrarBienvenidaInstalada() {
 if (PWA.servida && !DEMO) {
   /* Si el navegador ofrece instalar, la guía sale aunque el equipo no parezca un teléfono (tablets, Chromebooks). */
   window.addEventListener("beforeinstallprompt", () => { setTimeout(() => { refrescarGuia(); if (!guiaAbierta() && !GUIA.mostradaEnCarga && !guiaPospuesta()) mostrarGuiaSiToca(); }, 0); });
-  window.addEventListener("appinstalled", () => {
-    GUIA.listo = true; PWA.aviso = null;
-    if (guiaAbierta()) refrescarGuia(); else toast("¡Listo! Ábrela desde el ícono");
-  });
+  /* Recién instalada desde esta pestaña: la pestaña queda tapada para que no se siga usando en el navegador. */
+  window.addEventListener("appinstalled", () => { GUIA.listo = true; PWA.aviso = null; pantallaYaInstalada(false); });
+  /* Abierta en Chrome (Android) con la app ya instalada: getInstalledRelatedApps la ve por el related_applications del
+     manifest. Prueba en localhost: ?guia=ya-instalada. */
+  setTimeout(async () => {
+    try {
+      verInstalada();
+      if (PWA.instalada || leerSesion(YA_INST_SEGUIR)) return;
+      let hay = DEP_GUIA.v === "ya-instalada";
+      if (!hay && navigator.getInstalledRelatedApps) hay = (await navigator.getInstalledRelatedApps()).length > 0;
+      if (hay) pantallaYaInstalada(true);
+    } catch (e) { /* sin soporte: sigue como siempre */ }
+  }, 0);
 }
+/* ═══ «SETRA YA ESTÁ INSTALADA» EN EL NAVEGADOR (2026-12-03) ═══
+   Pantalla fija sobre la app (no se puede cerrar la pestaña por código si no la abrió un script: se intenta y, si no,
+   se explica). detectada = la app ya estaba instalada de antes: se deja «Usarla aquí de todos modos» por si la detección
+   se equivoca (vale para esta pestaña, sessionStorage). Recién instalada: sin esa salida. */
+const YA_INST_SEGUIR = "rutina-gym-v1:ya-instalada-seguir";
+function leerSesion(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+function pantallaYaInstalada(detectada) {
+  if (DEMO || document.getElementById("ya-instalada")) return;
+  try { capas.slice().forEach((c) => cerrarCapa(c.id, null)); } catch (e) {}
+  const titulo = detectada ? "Ya tienes Setra instalada en este teléfono" : "¡Listo! Setra quedó instalada";
+  const texto = detectada
+    ? "Ábrela desde su ícono en la pantalla de inicio. Aquí en el navegador no hace falta usarla."
+    : "Búscala en tu pantalla de inicio o en la lista de apps y ábrela desde su ícono. Ya puedes cerrar esta pestaña del navegador.";
+  document.body.insertAdjacentHTML("beforeend", '<div class="bloqueo ya-instalada" id="ya-instalada" role="dialog" aria-modal="true" aria-labelledby="ya-inst-tit">' +
+    '<div class="guia-listo" aria-hidden="true">✓</div><h1 id="ya-inst-tit" style="margin:0;font-size:26px;text-align:center">' + titulo + "</h1>" +
+    '<p class="tenue" style="margin:0;text-align:center;font-size:16px;line-height:1.45">' + texto + "</p>" +
+    '<button class="btn prim grande" data-a="yaInstCerrar">Cerrar esta pestaña</button><p class="tenue" id="ya-inst-nota" style="margin:0;text-align:center" hidden></p>' +
+    (detectada ? '<button class="btn texto ancho" data-a="yaInstSeguir">Usarla aquí de todos modos</button>' : "") + "</div>");
+  try { document.querySelector("#ya-instalada .btn.prim").focus({ preventScroll: true }); } catch (e) {}
+}
+Object.assign(A, {
+  yaInstCerrar() {
+    try { window.close(); } catch (e) {}
+    setTimeout(() => {
+      const n = document.getElementById("ya-inst-nota");
+      if (window.closed || !n) return;
+      n.textContent = "El navegador no deja cerrarla desde aquí: toca el cuadro con el número de pestañas, arriba a la derecha, y ciérrala con ✕.";
+      n.hidden = false;
+    }, 400);
+  },
+  yaInstSeguir() {
+    try { sessionStorage.setItem(YA_INST_SEGUIR, "1"); } catch (e) {}
+    const d = document.getElementById("ya-instalada"); if (d) d.remove();
+  }
+});
 
 /* ═══ RECORRIDO DE PRIMEROS PASOS (2026-12-03) ═══
    Una vez: al terminar la bienvenida, la primera vez instalada o la primera vez sin rutinas; nunca si ya hay sesiones
@@ -6906,7 +6952,7 @@ const sesionesTerminadas = () => (estado && Array.isArray(estado.sesiones) ? est
 /** ¿Toca el recorrido ahora? trasBienvenida: recién terminada la bienvenida. */
 function revisarTour(trasBienvenida) {
   try {
-    if (DEMO || TOUR.activo || !estado || !estado.perfil || !estado.perfil.bienvenida_hecha || leerLocal(TOUR_CLAVE)) return;
+    if (DEMO || TOUR.activo || document.getElementById("ya-instalada") || !estado || !estado.perfil || !estado.perfil.bienvenida_hecha || leerLocal(TOUR_CLAVE)) return;
     if (capas.length || visor.abierto || ui.vista !== "inicio" || L.sesionEnCurso(estado) || sesionesTerminadas()) return;
     verInstalada();
     if (trasBienvenida || PWA.instalada || !(estado.rutinas || []).length) iniciarTour();

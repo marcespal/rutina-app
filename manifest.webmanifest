@@ -10,6 +10,8 @@
   "background_color": "#0B111D",
   "theme_color": "#0B111D",
   "lang": "es",
+  "related_applications": [{ "platform": "webapp", "url": "https://marcespal.github.io/rutina-app/manifest.webmanifest" }],
+  "prefer_related_applications": false,
   "icons": [
     { "src": "icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
