@@ -5913,7 +5913,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "859dcddb38"; /*VERSION-APP*/
+const VERSION_APP = "78350e54ed"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -6061,7 +6061,11 @@ function contarUso() {
     const dia = L.fechaLocal();
     let prev = {};
     try { prev = JSON.parse(localStorage.getItem(CONTEO_CLAVE) || "{}") || {}; } catch (e) { prev = {}; }
-    if (prev.dia === dia) return;
+    /* Un envío por día, salvo que hoy pasó de navegador a app instalada (Android comparte datos con Chrome: sin esto la
+       instalación no se veía hasta otro día). Ese segundo envío no cuenta como teléfono, semana ni mes nuevo. */
+    try { verInstalada(); } catch (e) {}
+    const inst = PWA.instalada ? 1 : 0;
+    if (prev.dia === dia && !(inst === 1 && prev.in === 0)) return;
     const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const semana = L.fechaLocal(d), mes = dia.slice(0, 7);
     const so = ES_IOS ? "iphone" : /Android/i.test(navigator.userAgent) ? "android" : "otro";
@@ -6076,7 +6080,7 @@ function contarUso() {
        pedido llega pero el .then nunca corre, y la siguiente apertura volvía a enviar (y a contar dos veces los contadores). */
     const antes = prev, antesStats = st ? { c: Object.assign({}, st.enviados), ep: st.p.ep, ek: st.p.ek } : null;
     conteoEnCurso = true;
-    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id })); } catch (e) {}
+    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id, in: inst })); } catch (e) {}
     if (st) { try { statsDescontar(st.enviados); } catch (e) {} }
     const deshacer = () => {      // solo si la página sigue viva y el envío falló: se repone para reintentar otro rato
       try { if (Object.keys(antes).length) localStorage.setItem(CONTEO_CLAVE, JSON.stringify(antes)); else localStorage.removeItem(CONTEO_CLAVE); } catch (e) {}
