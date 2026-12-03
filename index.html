@@ -648,19 +648,33 @@ function usoSimbolo(alto) {
   /* ~1,7 s mínimo para leer el lema (tope ~3 s); con prefers-reduced-motion, corta como antes (0,7 s / 2 s). */
   let corto = false;
   try { corto = matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { /* navegador viejo */ }
-  const MIN = corto ? 700 : 1700, MAX = corto ? 2000 : 3000;
+  /* Recién recargada por una actualización: el lema ya se leyó en la carga anterior, el logo dura poco. */
+  let recien = false;
+  try { recien = sessionStorage.getItem("rutina-gym-v1:recien-act") === "1"; sessionStorage.removeItem("rutina-gym-v1:recien-act"); } catch (e) {}
+  const MIN = recien ? 400 : corto ? 700 : 1700, MAX = corto ? 2000 : 3000;
+  /* Actualización detrás del logo (2026-12-03): si mientras se ve el logo se está bajando una versión nueva, el logo
+     espera (hasta TOPE desde que abrió) para que se aplique y recargue sin que se vea la app «abrir y reiniciarse».
+     window.arranqueRetener la define iniciarPwa(); sin internet o sin versión nueva devuelve false y nada cambia. */
+  const TOPE = 4500;
   let hecho = false;
-  window.quitarArranque = function (ya) {
+  const esconder = function () { a.classList.add("fuera"); setTimeout(function () { a.remove(); }, 450); };
+  const intentar = function () {
+    if (typeof window.arranqueRetener === "function" && Date.now() - t0 < TOPE) {
+      let r = false;
+      try { r = window.arranqueRetener(); } catch (e) { r = false; }
+      if (r) { setTimeout(intentar, 150); return; }
+    }
+    esconder();
+  };
+  window.quitarArranque = function (ya, error) {
     if (hecho) return;
     hecho = true;
-    setTimeout(function () {
-      a.classList.add("fuera");
-      setTimeout(function () { a.remove(); }, 450);
-    }, ya ? 0 : Math.max(0, MIN - (Date.now() - t0)));
+    if (error) { esconder(); return; }
+    setTimeout(intentar, ya ? 0 : Math.max(0, MIN - (Date.now() - t0)));
   };
   setTimeout(function () { window.quitarArranque(true); }, MAX);          // tope: aunque algo tarde
-  window.addEventListener("error", function () { window.quitarArranque(true); });
-  window.addEventListener("unhandledrejection", function () { window.quitarArranque(true); });
+  window.addEventListener("error", function () { window.quitarArranque(true, true); });
+  window.addEventListener("unhandledrejection", function () { window.quitarArranque(true, true); });
 })();
 </script>
 <div id="app" aria-live="off"></div><script>/* Alto real de la ventana para #app (el menú va al fondo). Tras recargar para actualizar, Chrome en Android
@@ -5913,7 +5927,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "78350e54ed"; /*VERSION-APP*/
+const VERSION_APP = "54edb0d72b"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5923,7 +5937,7 @@ const DESTINOS_RESPALDO = () => (ES_IOS ? "«Guardar en Archivos» o iCloud Driv
 const URL_INSTALAR = "https://marcespal.github.io/rutina-app/";
 const PWA = {
   servida: /^https?:$/.test(location.protocol) && !DEMO, ios: ES_IOS,
-  instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false,
+  instalada: false, aviso: null, nueva: null, sw: "sin registrar", recargando: false, bajando: false,
   detectada: 0, activada: false, avisar: false, reg: null, ultimaBusqueda: 0
 };
 /* Pruebas de la guía de instalación y del recorrido, SOLO en localhost/127.0.0.1 (en la app publicada no hace nada):
@@ -6062,10 +6076,12 @@ function contarUso() {
     let prev = {};
     try { prev = JSON.parse(localStorage.getItem(CONTEO_CLAVE) || "{}") || {}; } catch (e) { prev = {}; }
     /* Un envío por día, salvo que hoy pasó de navegador a app instalada (Android comparte datos con Chrome: sin esto la
-       instalación no se veía hasta otro día). Ese segundo envío no cuenta como teléfono, semana ni mes nuevo. */
+       instalación no se veía hasta otro día) o que hoy se actualizó a otra versión (el envío del día sale antes de la
+       actualización silenciosa; sin esto la Hoja no veía la versión nueva hasta otro día). Esos envíos extra no cuentan
+       como teléfono, semana ni mes nuevo. Registros sin `v` (versiones hasta 2026-12-03) no reenvían. */
     try { verInstalada(); } catch (e) {}
     const inst = PWA.instalada ? 1 : 0;
-    if (prev.dia === dia && !(inst === 1 && prev.in === 0)) return;
+    if (prev.dia === dia && !(inst === 1 && prev.in === 0) && !(prev.v && prev.v !== VERSION_APP)) return;
     const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const semana = L.fechaLocal(d), mes = dia.slice(0, 7);
     const so = ES_IOS ? "iphone" : /Android/i.test(navigator.userAgent) ? "android" : "otro";
@@ -6080,7 +6096,7 @@ function contarUso() {
        pedido llega pero el .then nunca corre, y la siguiente apertura volvía a enviar (y a contar dos veces los contadores). */
     const antes = prev, antesStats = st ? { c: Object.assign({}, st.enviados), ep: st.p.ep, ek: st.p.ek } : null;
     conteoEnCurso = true;
-    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id, in: inst })); } catch (e) {}
+    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id, in: inst, v: VERSION_APP })); } catch (e) {}
     if (st) { try { statsDescontar(st.enviados); } catch (e) {} }
     const deshacer = () => {      // solo si la página sigue viva y el envío falló: se repone para reintentar otro rato
       try { if (Object.keys(antes).length) localStorage.setItem(CONTEO_CLAVE, JSON.stringify(antes)); else localStorage.removeItem(CONTEO_CLAVE); } catch (e) {}
@@ -6229,16 +6245,32 @@ function iniciarPwa() {
     repintarPwa();
   };
   /* Quién cuenta como «interactuó»: un toque o una tecla desde que cargó la página. */
-  const marcarInteraccion = () => { AUTO.interactuo = true; };
+  const marcarInteraccion = () => {
+    const s = document.getElementById("arranque");
+    if (s && !s.classList.contains("fuera")) return;      // un toque sobre el logo no cuenta
+    AUTO.interactuo = true;
+  };
   window.addEventListener("pointerdown", marcarInteraccion, true);
   window.addEventListener("keydown", marcarInteraccion, true);
+  /* Mientras se ve el logo: lo retiene si se está bajando una versión nueva o si ya está lista y se va a aplicar
+     (ver la pantalla de inicio). Solo con una versión ya instalada antes (controller): la primera visita no espera. */
+  window.arranqueRetener = () => PWA.recargando || PWA.bajando ||
+    (!!PWA.nueva && !AUTO.interactuo && !autoYaIntentada() && !actualizacionBloqueada());
+  const seguir = (w) => {
+    if (!w || !navigator.serviceWorker.controller) return;
+    PWA.bajando = true;
+    w.addEventListener("statechange", () => {
+      if (w.state === "installed") { PWA.bajando = false; marcarNueva(w); }
+      else if (w.state === "redundant") PWA.bajando = false;
+    });
+  };
   navigator.serviceWorker.register("sw.js").then((reg) => {
     PWA.sw = "registrado"; PWA.reg = reg; PWA.ultimaBusqueda = Date.now();
     marcarNueva(reg.waiting);
-    reg.addEventListener("updatefound", () => {
-      const w = reg.installing;
-      if (w) w.addEventListener("statechange", () => { if (w.state === "installed") marcarNueva(w); });
-    });
+    seguir(reg.installing);
+    reg.addEventListener("updatefound", () => seguir(reg.installing));
+    /* Buscar versión nueva ya, con el logo a la vista (sin internet falla enseguida y no retiene nada). */
+    if (!reg.waiting && !reg.installing && navigator.onLine !== false) reg.update().catch(() => {});
   }).catch((e) => { PWA.sw = "falló: " + ((e && e.message) || e); });
   /* Segundo plano: la versión que espera se activa en silencio (la página sigue como está). */
   const alOcultarPwa = () => { clearTimeout(AUTO.tAviso); AUTO.tAviso = null; activarEnSegundoPlano(); };
@@ -6321,6 +6353,7 @@ Object.assign(A, {
     if (auto && (autoYaIntentada() || actualizacionBloqueada())) return;
     PWA.recargando = true;       // primero: evita que la vigilancia lo dispare dos veces
     if (auto) marcarAutoIntentada();
+    try { sessionStorage.setItem("rutina-gym-v1:recien-act", "1"); } catch (e) {}   // el logo de la recarga dura menos
     try { await P.guardarAhora(); } catch (e) { /* el diario en localStorage cubre lo último */ }
     if (auto && actualizacionBloqueada()) { PWA.recargando = false; return; }   // el usuario empezó algo mientras se guardaba
     clearInterval(AUTO.tick); AUTO.tick = null;
@@ -6618,7 +6651,7 @@ async function arrancar(robar) {
   if (darBienvenida) { ui.paso = 1; ir("bienvenida", {}, true); }
   else if (enCurso && ui.vista !== "rescate") ir("sesion", { id: enCurso.id }); else render(true);
   quitarArranque(ui.vista === "rescate");      // rescate: sin esperar el mínimo
-  if (!DEMO) setTimeout(() => { if (!mostrarGuiaSiToca()) revisarTour(false); }, 1900);   // tras la pantalla de inicio
+  if (!DEMO) setTimeout(() => { if (!mostrarGuiaSiToca() && !mostrarBienvenidaInstalada()) revisarTour(false); }, 1900);   // tras la pantalla de inicio
   avisoMigracion();
   revisarCompartida();
   await pedirPersistencia();
@@ -6702,9 +6735,9 @@ function guiaHtml() {
     return '<div class="guia-cuerpo"><div class="guia-listo" aria-hidden="true">✓</div><div class="guia-cab" style="text-align:center"><h2>¡Listo! Ábrela desde el ícono</h2><p>Setra quedó en tu pantalla de inicio. Ya puedes cerrar esta pestaña.</p></div></div><div class="guia-pie">' + cerrar("Cerrar") + "</div>";
   }
   if (c.tipo === "inapp") {
-    titulo = "Para instalar Setra, ábrela en tu navegador";
-    sub = "Estás dentro de " + (c.app ? esc(c.app) : "otra app") + ": desde aquí no se puede instalar y lo que anotes podría perderse.";
     const nav = c.so === "android" ? "Chrome" : "Safari";
+    titulo = "Abre este enlace en " + nav + " para instalar Setra";
+    sub = "Estás dentro de " + (c.app ? esc(c.app) : "otra app") + ": desde aquí no se puede instalar y lo que anotes podría perderse.";
     pasos = [
       "Toca el menú <b>" + (c.so === "ios" ? "⋯" : "⋮") + "</b> arriba a la derecha.",
       c.so === "android" ? "Elige <b>«Abrir en Chrome»</b> (o «Abrir en el navegador»)." : "Elige <b>«Abrir en Safari»</b> o «Abrir en el navegador».",
@@ -6721,20 +6754,35 @@ function guiaHtml() {
       pasos = ["Toca <b>«Instalar Setra»</b> aquí abajo.", "Confirma <b>«Instalar»</b>.", "Ábrela desde su ícono en la pantalla de inicio."];
       prim = '<button class="btn prim grande" data-a="guiaInstalar">Instalar Setra</button>';
     } else {
-      pasos = [sam ? "Toca el menú <b>≡</b> abajo a la derecha." : "Toca el menú <b>⋮</b> arriba a la derecha.",
+      /* Sin aviso de instalar: puede ser la pestaña de WhatsApp/Gmail/… (Custom Tab: mismo userAgent que Chrome, pero sin
+         opción de instalar) o Chrome con la app ya instalada. Se pide confirmar que está en Chrome y se ofrece abrirlo. */
+      titulo = "Instala Setra desde " + (sam ? "tu navegador" : "Chrome");
+      sub = "Solo se puede instalar con el enlace abierto en " + (sam ? "Samsung Internet o Chrome" : "Chrome") + ", no dentro de WhatsApp u otra app.";
+      pasos = ["Revisa que estés en <b>" + (sam ? "Samsung Internet o Chrome" : "Chrome") + "</b>. Si abriste el enlace desde WhatsApp, Instagram, Gmail u otra app, toca <b>«Abrir en Chrome»</b> aquí abajo." +
+          '<span class="mini">Si no sabes dónde estás: toca el menú ' + (sam ? "≡" : "⋮") + ". Si ves «Abrir en Chrome» o «Abrir en el navegador», todavía estás dentro de otra app: tócalo.</span>",
+        sam ? "Ya en el navegador, toca el menú <b>≡</b> abajo a la derecha." : "Ya en Chrome, toca el menú <b>⋮</b> arriba a la derecha.",
         sam ? "Elige <b>«Agregar página a»</b> → <b>«Pantalla de inicio»</b>." : "Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.",
-        "Confirma y ábrela desde su ícono."];
+        "Confirma y abre Setra desde su ícono en la pantalla de inicio." + '<span class="mini">¿Ya la instalaste antes? Ábrela desde su ícono; no hace falta instalarla otra vez.</span>'];
       pos = sam ? "abajo-der" : "arriba-der"; flecha = flechaGuia(pos, sam ? "Menú ≡" : "Menú ⋮");
+      prim = '<a class="btn prim grande" href="intent://' + URL_INSTALAR.replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>' +
+        '<button class="btn ancho" data-a="cerrarCapa" data-capa="{capa}">Ya estoy en ' + (sam ? "el navegador" : "Chrome") + "</button>";
     }
   } else if (c.tipo === "ios") {
     const safari = c.nav === "safari", arriba = !safari || c.ipad;
+    /* Safari dentro de WhatsApp/Mail (SFSafariViewController) tiene el mismo userAgent que Safari, pero su Compartir no
+       trae «Agregar a pantalla de inicio». Se avisa en el primer paso. */
+    if (safari) {
+      titulo = "Instala Setra desde Safari";
+      sub = "Solo se puede instalar con el enlace abierto en Safari, no dentro de WhatsApp, Instagram u otra app.";
+    }
     pasos = [
+      safari ? "Revisa que estés en <b>Safari</b>. Si abriste el enlace desde WhatsApp u otra app, toca <b>«Abrir en Safari»</b> o el ícono de la brújula, abajo a la derecha." +
+        '<span class="mini">¿No lo encuentras? Copia el enlace, abre Safari y pégalo arriba, en la barra de direcciones.</span><span class="acc">' + copiar + "</span>" : "",
       safari ? "Toca <b>Compartir</b> " + ICONO_COMPARTIR + (c.ipad ? " arriba a la derecha." : " en la barra de abajo, al centro.") + '<span class="mini">¿No lo ves? Toca ⋯ y luego Compartir.</span>'
         : c.nav === "chrome" ? "Toca <b>Compartir</b> " + ICONO_COMPARTIR + " arriba a la derecha, junto a la dirección." : "Abre el menú del navegador y toca <b>Compartir</b> " + ICONO_COMPARTIR + ".",
-      "Desliza y elige <b>«Agregar a pantalla de inicio»</b>.",
-      "Toca <b>«Agregar»</b>.",
-      "Abre Setra desde su ícono.<span class=\"mini\">Instálala antes de anotar: en iPhone la app instalada no ve lo anotado en el navegador.</span>"
-    ];
+      "Desliza y elige <b>«Agregar a pantalla de inicio»</b>." + (safari ? '<span class="mini">Si esa opción no aparece, todavía estás dentro de otra app: vuelve al paso 1.</span>' : ""),
+      "Toca <b>«Agregar»</b> y abre Setra desde su ícono.<span class=\"mini\">Instálala antes de anotar: en iPhone la app instalada no ve lo anotado en el navegador.</span>"
+    ].filter(Boolean);
     pos = arriba ? "arriba-der" : "abajo-centro"; flecha = flechaGuia(pos, "Compartir");
   } else {
     titulo = "Setra es para tu teléfono";
@@ -6802,6 +6850,32 @@ Object.assign(A, {
   },
   tourVer() { iniciarTour(); }
 });
+/* ═══ BIENVENIDA A LA APP INSTALADA (2026-12-03) ═══
+   Una sola vez, la primera vez que se abre instalada. No sale si arranca la bienvenida de perfil (teléfono nuevo, p. ej.
+   iPhone recién instalado) ni a quien ya la tenía instalada antes de esta versión (su último conteo ya decía instalada). */
+const BIENV_INST_CLAVE = "rutina-gym-v1:bienvenida-instalada";
+const INST_PREVIA = (() => { try { return (JSON.parse(localStorage.getItem(CONTEO_CLAVE) || "{}") || {}).in === 1; } catch (e) { return false; } })();
+function mostrarBienvenidaInstalada() {
+  try {
+    if (DEMO || !PWA.servida || !estado || leerLocal(BIENV_INST_CLAVE)) return false;
+    verInstalada();
+    if (!PWA.instalada) return false;
+    if (INST_PREVIA || ui.vista !== "inicio" || !estado.perfil || !estado.perfil.bienvenida_hecha) { guardarLocal(BIENV_INST_CLAVE, "1"); return false; }
+    if (capas.length || L.sesionEnCurso(estado)) return false;
+    guardarLocal(BIENV_INST_CLAVE, "1");
+    const nombre = estado.perfil.nombre ? "¡Hola, " + esc(String(estado.perfil.nombre).trim().split(" ")[0]) + "! " : "";
+    const pasos = [
+      "<b>Ábrela siempre desde su ícono</b> en la pantalla de inicio, ya no desde el enlace.",
+      "<b>Funciona sin internet</b>: puedes anotar en el gym aunque no haya señal.",
+      "<b>Tus datos se guardan solo en este teléfono.</b> Cada cierto tiempo toca «Guardar respaldo» en Ajustes, por si cambias o pierdes el teléfono."
+    ];
+    const html = '<div class="guia-cuerpo"><div class="guia-listo" aria-hidden="true">✓</div><div class="guia-cab" style="text-align:center"><h2 id="guia-tit">' + nombre +
+      "Setra ya está instalada</h2><p>Desde ahora es una app más de tu teléfono. Tres cosas para empezar:</p></div>" + pasosGuia(pasos) +
+      '</div><div class="guia-pie"><button class="btn prim grande" data-a="cerrarCapa" data-capa="{capa}">Empezar</button></div>';
+    abrirCapa("dialogo", html, () => { setTimeout(() => revisarTour(false), 300); }, "guia bienv-inst");
+    return true;
+  } catch (e) { return false; }
+}
 if (PWA.servida && !DEMO) {
   /* Si el navegador ofrece instalar, la guía sale aunque el equipo no parezca un teléfono (tablets, Chromebooks). */
   window.addEventListener("beforeinstallprompt", () => { setTimeout(() => { refrescarGuia(); if (!guiaAbierta() && !GUIA.mostradaEnCarga && !guiaPospuesta()) mostrarGuiaSiToca(); }, 0); });
