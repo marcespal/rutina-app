@@ -3292,8 +3292,7 @@ function tarjetaSugerida(enCurso) {
   const x = rutinaSugeridaHoy();
   if (!x) return "";
   const r = x.r, sg = x.sg, nombres = r.e.map((it) => L.nombreRefBanco(it[0])).filter(Boolean);
-  const tiene = !!L.rutinaQueToca(estado);
-  const kicker = tiene ? "¿Hoy quieres cambiar?" : "¿Necesitas una rutina?";
+  const kicker = "¿Necesitas una rutina?";
   const motivo = sg.dias == null && sg.zona === "completo" ? "Esta tiene lo que necesitas para empezar: trabaja todo el cuerpo."
     : "Esta tiene lo que necesitas: " + (sg.dias != null ? "llevas " + sg.dias + (sg.dias === 1 ? " día" : " días") + " sin entrenar " : "aún no has entrenado ") + sg.texto + ".";
   return '<section class="tarjeta col sug-tarjeta" aria-label="Rutina sugerida: ' + esc(r.n) + '"><span class="kicker">' + esc(kicker) + "</span><h2>" + esc(r.n) + "</h2><span>" + esc(motivo) + '</span><span class="pequeno tenue">' +
@@ -5823,7 +5822,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "92266c3008"; /*VERSION-APP*/
+const VERSION_APP = "da53484af1"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
