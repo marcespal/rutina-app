@@ -12,8 +12,11 @@
 // «actualizar») cuando es seguro: al abrir, al pasar a segundo plano o, de
 // último recurso, cuando el usuario toca «Actualizar».
 
-const VERSION = "18d9260f83";
+const VERSION = "427d21c915";
 const CACHE = "rutina-app-" + VERSION;
+// Animaciones 3D de ejercicios (m3d/…): no van en la instalación; se guardan la primera vez que se ven, en un
+// caché aparte que sobrevive a las versiones (el nombre del archivo lleva la huella de su contenido).
+const MEDIOS = "rutina-medios";
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png", "icono.svg", "icono-apple.png"];
 
 self.addEventListener("install", (ev) => {
@@ -41,6 +44,13 @@ self.addEventListener("fetch", (ev) => {
   if (r.mode === "navigate") {
     // Cualquier navegación dentro del alcance abre la app guardada (con ?parámetros incluidos).
     ev.respondWith(caches.match("index.html", { cacheName: CACHE }).then((h) => h || fetch(r)));
+    return;
+  }
+  if (new URL(r.url).pathname.indexOf("/m3d/") >= 0) {
+    ev.respondWith(caches.open(MEDIOS).then((c) => c.match(r).then((h) => h || fetch(r).then((res) => {
+      if (res.ok) c.put(r, res.clone());
+      return res;
+    }))));
     return;
   }
   ev.respondWith(caches.match(r, { cacheName: CACHE, ignoreSearch: true }).then((h) => h || fetch(r)));
