@@ -186,6 +186,8 @@ h2.sub-cat{margin:6px 0 -4px;font-size:15px;color:var(--muted)}
 .tira-li{flex:0 0 auto;display:flex}
 .tira-it{position:relative;width:56px;height:56px;padding:0;border-radius:16px;border:1px solid var(--line);background:var(--surface);display:flex;align-items:center;justify-content:center;color:var(--ink)}
 .tira-it img{width:100%;height:100%;object-fit:cover;border-radius:15px;display:block;background:#DCEFF8}
+.tira-it img.tira-anim{position:absolute;inset:0;background:transparent}
+.tira-it:has(.tira-anim) img:not(.tira-anim){visibility:hidden}
 .tira-it.actual{box-shadow:0 0 0 3px var(--accent);border-color:transparent}
 .tira-it.hecho img,.tira-it.hecho .tira-nom{opacity:.72}
 .tira-it.mas{border:1.5px dashed var(--dash);background:transparent;color:var(--accent)}
@@ -204,7 +206,7 @@ h2.sub-cat{margin:6px 0 -4px;font-size:15px;color:var(--muted)}
 .recien .rir-chips.plegado{padding:0}
 @keyframes bola-pop{0%{transform:scale(.6)}60%{transform:scale(1.18)}100%{transform:none}}
 @keyframes anillo-ok{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--logro) 45%,transparent)}100%{box-shadow:0 0 0 10px transparent}}
-@media (prefers-reduced-motion: reduce){.recien.festejo,.recien.festejo .bola,.tira-it.festejo .tira-ok{animation:none}.ses-prog .pista i{transition:none}}
+@media (prefers-reduced-motion: reduce){.recien.festejo,.recien.festejo .bola,.tira-it.festejo .tira-ok{animation:none}.tira-anim{display:none!important}.ses-prog .pista i{transition:none}}
 .todo-listo{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:20px 16px;border-radius:18px;background:var(--surface);border:1px solid var(--line)}
 .todo-listo h2{font-size:18px;margin:0}
 .bola{flex:0 0 auto;width:28px;height:28px;border-radius:14px;display:flex;align-items:center;justify-content:center;border:1.5px solid var(--line);color:var(--muted);font-size:13px;font-weight:700}
@@ -3586,7 +3588,10 @@ function tiraFoto(e, nombre) {
   const nom = (extra) => '<span class="tira-nom"' + (extra || "") + "><i>" + esc(nombre) + "</i></span>";
   if (e && e.tiene_foto) return '<img class="oculto" data-foto="' + esc(e.id) + '" alt="">' + nom(" data-sin-foto");
   const il = ilusDe(e);
-  return il ? '<img src="' + il[il.length - 1] + '" alt="">' : nom();
+  if (!il) return nom();
+  /* Con animación 3D: va encima de la fija (sin conexión la primera vez, se quita y queda la fija). */
+  const an = anim3d(carpeta3d(e));
+  return '<img src="' + il[il.length - 1] + '" alt="">' + (an ? '<img class="tira-anim" src="' + esc(an) + '" alt="" onerror="this.remove()">' : "");
 }
 function vSesion() {
   const s = L.sesionPorId(estado, ui.params.id);
@@ -5988,7 +5993,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "215f13db63"; /*VERSION-APP*/
+const VERSION_APP = "50bcf1b7b9"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
