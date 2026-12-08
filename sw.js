@@ -12,7 +12,7 @@
 // «actualizar») cuando es seguro: al abrir, al pasar a segundo plano o, de
 // último recurso, cuando el usuario toca «Actualizar».
 
-const VERSION = "fef1242920";
+const VERSION = "31d82dc18e";
 const CACHE = "rutina-app-" + VERSION;
 // Animaciones 3D de ejercicios (m3d/…): no van en la instalación; se guardan la primera vez que se ven, en un
 // caché aparte que sobrevive a las versiones (el nombre del archivo lleva la huella de su contenido).
