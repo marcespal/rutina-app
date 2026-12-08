@@ -12,7 +12,7 @@
 // «actualizar») cuando es seguro: al abrir, al pasar a segundo plano o, de
 // último recurso, cuando el usuario toca «Actualizar».
 
-const VERSION = "4de14c1cf3";
+const VERSION = "2ec1449c37";
 const CACHE = "rutina-app-" + VERSION;
 const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png", "icono.svg", "icono-apple.png"];
 

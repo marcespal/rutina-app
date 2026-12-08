@@ -156,6 +156,7 @@ h2.sub-cat{margin:6px 0 -4px;font-size:15px;color:var(--muted)}
 .tarjeta.hoy .btn{margin-top:8px}
 .tarjeta.hoy .btn+.btn{margin-top:2px}
 .kicker{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--enlace)}
+.inst-pasos{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px}
 .resumen-rut{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .recap-tarjeta{display:flex;align-items:center;gap:12px;background:var(--celebra-bg);border-color:transparent;color:var(--ink);min-height:64px}
 .recap-tarjeta b{color:var(--celebra);font-size:16px}
@@ -3166,6 +3167,7 @@ function cambiar(fn, sinRender) {
   fn(estado);
   P.tocar();
   if (!sinRender) render();
+  try { contarHitosLuego(); } catch (e) {}
   return true;
 }
 
@@ -4568,6 +4570,7 @@ function vResumen() {
       cel.slice(0, 3).map((g) => '<div class="consejo"><span class="ico" aria-hidden="true">' + g.icono + "</span><span><b>" + esc(g.titulo) + "</b> · " + esc(g.texto) + "</span></div>").join("") +
       (cel.length > 3 ? '<span class="pequeno">Y ' + (cel.length - 3) + " más en Progreso → Logros.</span>" : "") + "</section>";
   }
+  h += tarjetaInstalarResumen();
   h += tarjetaKilos(r.kilos, r.fecha === hoy() ? "Hoy levantaste" : "Ese día levantaste", L.fechaCorta(r.fecha));
   h += seccionMapa(r.musculos, { titulo: r.fecha === hoy() ? "Músculos de hoy" : "Músculos de ese día", cortes: MAPA_CORTES.sesion,
     kicker: (r.fecha === hoy() ? "Músculos de hoy · " : "Músculos · ") + L.fechaCorta(r.fecha),
@@ -5262,6 +5265,7 @@ const A = {
   sugZona(el) { ui.sugZona = el.dataset.z || null; ui.sugIdx = 0; cerrarHojas(); render(); },
   sugEmpezar(el) {
     if (L.sesionEnCurso(estado)) { const c = L.sesionEnCurso(estado); ir("sesion", { id: c.id }); toast("Ya hay una sesión en curso: termínala antes de empezar otra"); return; }
+    if (pedirInstalarAntes("sugEmpezar", el)) return;
     const x = L.empezarSugerida(estado, el.dataset.id, { hoy: hoy(), ahora: Date.now() });
     if (!x || !x.sesion.ejercicios.length) { toast("No se pudo armar la rutina"); return; }
     if (!cambiar((d) => { d.ejercicios = x.ejercicios; d.sesiones.push(x.sesion); }, true)) return;
@@ -5285,6 +5289,7 @@ const A = {
       ui.rutina = null;
     }
     if (L.sesionEnCurso(estado)) { const c = L.sesionEnCurso(estado); cerrarHojas(); ir("sesion", { id: c.id }); toast("Ya hay una sesión en curso: termínala antes de empezar otra"); return; }
+    if (pedirInstalarAntes("empezar", el)) return;
     const s = L.empezarSesion(estado, { modo: el.dataset.modo, rutina_id: el.dataset.r, hoy: hoy(), ahora: Date.now() });
     if (!cambiar((d) => d.sesiones.push(s), true)) return;
     ui.abierto[s.id] = 0;
@@ -5952,7 +5957,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "4de14c1cf3"; /*VERSION-APP*/
+const VERSION_APP = "2ec1449c37"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -5980,7 +5985,7 @@ const DEP_GUIA = (() => {
    desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
    GET salió (mejor esfuerzo). Parámetros documentados en apps-script/contador.gs. País: solo por la zona horaria del teléfono. */
 const STATS_CLAVE = "rutina-gym-v1:stats";
-const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg"];
+const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg", "ei", "ia"];
 const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "man", "comp"];
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
@@ -6091,6 +6096,18 @@ window.addEventListener("unhandledrejection", (ev) => { statSumar("er"); errorRe
 const CONTEO_URL = "https://script.google.com/macros/s/AKfycby9gspjyLMG5LTefNtx5j1CkZM_t_gmSa0UXxR70ABkaKV7tfhwMMpdVe900KwQhAwN/exec";
 const CONTEO_CLAVE = "rutina-gym-v1:conteo";
 let conteoEnCurso = false;
+/* Hitos del primer uso que ve el embudo de la Hoja: bienvenida, primera rutina, primera sesión terminada y recorrido.
+   Si cambian, se reenvía el registro el mismo día (sin esto la Hoja solo los veía cuando la persona volvía otro día). */
+function hitosConteo() {
+  const o = statsLeer();
+  const b = estado && estado.perfil && estado.perfil.bienvenida_hecha ? 1 : 0;
+  const ru = STATS_ORIGENES.indexOf(o.o) >= 0 || (estado && Array.isArray(estado.rutinas) && estado.rutinas.length) ? 1 : 0;
+  const ps = estado && Array.isArray(estado.sesiones) && estado.sesiones.some((x) => x && x.terminada_en != null) ? 1 : 0;
+  const tu = o.tu === 1 || o.tu === 2 ? o.tu : 0;
+  return "" + b + ru + ps + tu;
+}
+let hitosTimer = null;
+function contarHitosLuego() { clearTimeout(hitosTimer); hitosTimer = setTimeout(contarUso, 2000); }
 function contarUso() {
   try {
     /* Pruebas: en localhost con localStorage rutina-gym-v1:conteo-debug = true; va a una ruta local, nunca a la Hoja real. */
@@ -6100,13 +6117,15 @@ function contarUso() {
     const dia = L.fechaLocal();
     let prev = {};
     try { prev = JSON.parse(localStorage.getItem(CONTEO_CLAVE) || "{}") || {}; } catch (e) { prev = {}; }
-    /* Un envío por día, salvo que hoy pasó de navegador a app instalada (Android comparte datos con Chrome: sin esto la
+    /* Un envío por día, salvo que cambió un hito del primer uso (hitosConteo), que hoy pasó de navegador a app instalada (Android comparte datos con Chrome: sin esto la
        instalación no se veía hasta otro día) o que hoy se actualizó a otra versión (el envío del día sale antes de la
        actualización silenciosa; sin esto la Hoja no veía la versión nueva hasta otro día). Esos envíos extra no cuentan
        como teléfono, semana ni mes nuevo. Registros sin `v` (versiones hasta 2026-12-03) no reenvían. */
     try { verInstalada(); } catch (e) {}
     const inst = PWA.instalada ? 1 : 0;
-    if (prev.dia === dia && !(inst === 1 && prev.in === 0) && !(prev.v && prev.v !== VERSION_APP)) return;
+    let h = "";
+    try { h = hitosConteo(); } catch (e) { h = ""; }
+    if (prev.dia === dia && !(inst === 1 && prev.in === 0) && !(prev.v && prev.v !== VERSION_APP) && !(prev.h && h && prev.h !== h)) return;
     const d = new Date(); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
     const semana = L.fechaLocal(d), mes = dia.slice(0, 7);
     const so = ES_IOS ? "iphone" : /Android/i.test(navigator.userAgent) ? "android" : "otro";
@@ -6121,7 +6140,7 @@ function contarUso() {
        pedido llega pero el .then nunca corre, y la siguiente apertura volvía a enviar (y a contar dos veces los contadores). */
     const antes = prev, antesStats = st ? { c: Object.assign({}, st.enviados), ep: st.p.ep, ek: st.p.ek } : null;
     conteoEnCurso = true;
-    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id, in: inst, v: VERSION_APP })); } catch (e) {}
+    try { localStorage.setItem(CONTEO_CLAVE, JSON.stringify({ dia, semana, mes, id, in: inst, v: VERSION_APP, h })); } catch (e) {}
     if (st) { try { statsDescontar(st.enviados); } catch (e) {} }
     const deshacer = () => {      // solo si la página sigue viva y el envío falló: se repone para reintentar otro rato
       try { if (Object.keys(antes).length) localStorage.setItem(CONTEO_CLAVE, JSON.stringify(antes)); else localStorage.removeItem(CONTEO_CLAVE); } catch (e) {}
@@ -6137,7 +6156,7 @@ function contarUso() {
 if (PWA.servida) {
   setTimeout(contarUso, 3000);
   window.addEventListener("online", contarUso);
-  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") contarUso(); });
+  document.addEventListener("visibilitychange", () => { contarUso(); });    // también al salir: no se pierde un hito si la cierra
 }
 /* ═══ NOVEDADES REMOTAS («avisos») ═══
    Un aviso a la vez, escrito en la Hoja «Avisos» del mismo Apps Script (?accion=aviso). Se consulta como mucho cada 30 min,
@@ -6251,8 +6270,9 @@ function avisosPwa() {
   if (!PWA.servida) return DEMO ? "" : notaSuelto();
   let h = "";
   if (PWA.nueva && PWA.avisar) h += '<div class="nota suave"><div class="cuerpo"><b>Hay una versión nueva de Setra</b><span class="pequeno">Actualizar no toca tus registros.</span><div class="acciones"><button class="btn prim" data-a="pwaActualizar">Actualizar</button></div></div></div>';
-  /* Sin instalar: chip fijo que abre la guía de instalación (reemplaza las notas de iPhone y de Chrome, 2026-12-03). */
-  if (guiaDisponible()) h += '<button class="chip chip-instalar" data-a="guiaAbrir">' + ICONO_INSTALAR + "Instalar app</button>";
+  /* Sin instalar: en el teléfono, tarjeta «Para no perder tus entrenamientos» (2026-12-08); en computadora, el chip de siempre. */
+  if (instalarSugerible()) h += tarjetaInstalar();
+  else if (guiaDisponible()) h += '<button class="chip chip-instalar" data-a="guiaAbrir">' + ICONO_INSTALAR + "Instalar app</button>";
   return h;
 }
 function iniciarPwa() {
@@ -6874,6 +6894,57 @@ Object.assign(A, {
     refrescarGuia();
   },
   tourVer() { iniciarTour(); }
+});
+/* ═══ MOTIVAR LA INSTALACIÓN (2026-12-08) ═══
+   Quien usa Setra en el navegador del teléfono ve: (1) una tarjeta fija en Inicio, (2) una vez, al empezar su primer
+   entrenamiento, la pregunta «¿Instalar primero?» y (3) en el resumen de lo que entrenó, cómo no perderlo. Textos sin
+   tecnicismos: el beneficio es «no perder tus entrenamientos». En computadora no sale nada de esto (queda el chip). */
+const INST_ANTES_CLAVE = "rutina-gym-v1:inst-antes";      // "1" = ya eligió «Entrenar aquí por ahora» (no se vuelve a preguntar)
+let instPendiente = null;
+function instalarSugerible() { try { return guiaDisponible() && contextoGuia().tipo !== "escritorio"; } catch (e) { return false; } }
+function tarjetaInstalar() {
+  return '<section class="tarjeta col inst-tarjeta" aria-label="Instala Setra"><span class="kicker">Instala Setra</span><h2>Para no perder tus entrenamientos</h2>' +
+    "<span>Instalada, Setra queda con su ícono en tu teléfono, abre más rápido y guarda todo lo que entrenas.</span>" +
+    '<button class="btn prim grande" data-a="instAhora">' + ICONO_INSTALAR + 'Instalar Setra</button><span class="mini tenue">Toma menos de un minuto y te mostramos cómo.</span></section>';
+}
+function tarjetaInstalarResumen() {
+  if (!instalarSugerible()) return "";
+  const ios = contextoGuia().so === "ios";
+  return '<section class="tarjeta col inst-tarjeta" aria-label="Instala Setra"><h2>Para no perder este entrenamiento, instala Setra</h2>' +
+    (ios ? '<span>Así lo llevas a la app:</span><ol class="inst-pasos"><li>Toca <b>Guardar respaldo</b> y guárdalo en Archivos.</li><li>Instala Setra con el botón de abajo.</li>' +
+      "<li>Abre Setra desde su ícono y, en la primera pantalla, toca <b>Restaurar un respaldo</b> y elige ese archivo.</li></ol>" +
+      '<button class="btn ancho" data-a="guardarRespaldo">Guardar respaldo</button>'
+      : "<span>Instalada, Setra guarda todo lo que entrenas, queda con su ícono y abre más rápido.</span>") +
+    '<button class="btn prim grande" data-a="instAhora">' + ICONO_INSTALAR + "Instalar Setra</button></section>";
+}
+/* Antes del PRIMER entrenamiento en el navegador del teléfono, una sola vez. Devuelve true si mostró la pregunta. */
+function pedirInstalarAntes(accion, el) {
+  try {
+    if (!instalarSugerible() || leerLocal(INST_ANTES_CLAVE) === "1") return false;
+    if (estado.sesiones.some((x) => x && x.terminada_en != null)) return false;
+    instPendiente = { accion: accion, ds: Object.assign({}, el && el.dataset) };
+    abrirCapa("hoja", '<div class="fila entre"><h2 style="font-size:20px;font-weight:700">Para no perder tus entrenamientos, instala Setra</h2>' +
+      '<button class="icono" data-a="cerrarCapa" data-capa="{capa}" aria-label="Cerrar">' + ic("x") + "</button></div>" +
+      "<span>Mejor hazlo antes de empezar: así este entrenamiento queda guardado en la app desde el primer día.</span>" +
+      '<span class="pequeno tenue">Toma menos de un minuto y te mostramos cómo.</span>' +
+      '<button class="btn prim grande" data-a="instAhora">' + ICONO_INSTALAR + "Instalar Setra (recomendado)</button>" +
+      '<button class="btn texto ancho" data-a="instIgual">Entrenar aquí por ahora</button>');
+    return true;
+  } catch (e) { return false; }
+}
+Object.assign(A, {
+  instAhora() {
+    statSumar("ia");
+    cerrarHojas();
+    if (PWA.aviso) { A.pwaInstalar(); return; }          // Chrome en Android: instalar con un toque
+    GUIA.listo = false; abrirGuia();
+  },
+  instIgual() {
+    guardarLocal(INST_ANTES_CLAVE, "1"); statSumar("ei");
+    cerrarHojas();
+    const p = instPendiente; instPendiente = null;
+    if (p && typeof A[p.accion] === "function") A[p.accion]({ dataset: p.ds });
+  }
 });
 /* ═══ BIENVENIDA A LA APP INSTALADA (2026-12-03) ═══
    Una sola vez, la primera vez que se abre instalada. No sale si arranca la bienvenida de perfil (teléfono nuevo, p. ej.
