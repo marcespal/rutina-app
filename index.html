@@ -1238,6 +1238,22 @@ function sesionEnCurso(estado) {
   abiertas.sort((a, b) => numO(b.iniciada_en, 0) - numO(a.iniciada_en, 0));
   return abiertas[0] || null;
 }
+/** Sesión olvidada: abierta y sin ninguna serie confirmada en las últimas 3 horas (se cuenta desde la última ✓,
+    no desde el inicio: una sesión larga nunca se corta). Devuelve { ultima, vacia } o null. */
+const OLVIDO_MS = 3 * 3600000;
+function sesionOlvidada(s, ahora) {
+  if (!s || s.terminada_en != null) return null;
+  let ultima = numO(s.iniciada_en, 0), hechas = 0;
+  for (const b of arr(s.ejercicios)) for (const f of arr(b.filas)) if (f.hecha) { hechas++; ultima = Math.max(ultima, numO(f.completada_en, 0)); }
+  if (!ultima || ahora - ultima < OLVIDO_MS) return null;
+  return { ultima: ultima, vacia: hechas === 0 };
+}
+/** Cierra una sesión olvidada como «Terminar sin ellas»: guarda solo lo confirmado y termina a la hora de la última ✓. */
+function cerrarOlvidada(s, ultima) {
+  s.ejercicios.forEach((b) => { b.filas = b.filas.filter((f) => f.hecha); });
+  s.terminada_en = Math.max(ultima, numO(s.iniciada_en, 0));
+  s.descanso = null;
+}
 /** Referencia «ahora» para cuando no hay sesión: hoy, después de todo lo anotado. */
 const refHoy = (hoy) => ({ id: null, fecha: hoy, iniciada_en: Infinity });
 
@@ -1449,8 +1465,9 @@ function textoAvisoConstancia(n, perdidos) {
 }
 
 /* ── volumen semanal (gym.v_volumen_semana) ─────────────────────────── */
-function volumenSemana(estado, lunes) {
-  const fin = sumarDias(lunes, 6);
+function volumenSemana(estado, lunes) { return volumenEntre(estado, lunes, sumarDias(lunes, 6)); }
+/** Series efectivas por grupo entre dos fechas (incluidas): 1 al principal y 0,5 a cada secundario. */
+function volumenEntre(estado, lunes, fin) {
   const mapa = {};
   GRUPOS.forEach((g) => { mapa[g.valor] = { grupo: g.valor, texto: g.texto, series: 0, directas: 0, min: SERIES_MIN, max: SERIES_MAX }; });
   if (!fin) return GRUPOS.map((g) => mapa[g.valor]);
@@ -3088,7 +3105,7 @@ return {
   ejercicioPorId, sesionPorId, sesionesValidas, esAnterior, ordenSesion, seriesDe, tieneTrabajo, sesionEnCurso, refHoy,
   ultimaVez, ultimaConTrabajo, sugerencia, nuevaFila, heredarAbajo, filasIniciales, bloqueSesion,
   rutinasOrdenadas, rutinaQueToca, guardarRutina, empezarSesion, sesionParaRepetir,
-  constancia, volumenSemana, musculosDeSeries, RADAR_EJES, radarDeMusculos, radarDeSeries, radarNormalizado, formaDe, nivelDia, nivelAnio, actividadAnio, diasConTrabajo, calendarioMes, historialEjercicio, puntosEjercicio, resumenSeries,
+  constancia, volumenSemana, volumenEntre, sesionOlvidada, cerrarOlvidada, musculosDeSeries, RADAR_EJES, radarDeMusculos, radarDeSeries, radarNormalizado, formaDe, nivelDia, nivelAnio, actividadAnio, diasConTrabajo, calendarioMes, historialEjercicio, puntosEjercicio, resumenSeries,
   resumenSesion, pesosOrdenados, promedioMovil, cambioPeso, registrarPeso, cambioDesdeInicio,
   equivalencia, kilosEntre, RECAP_MIN_SESIONES, anioRecap, recapDelAnio, OBJETIVOS, perfilVacio, sanearPerfil, slugNombre, nombreArchivo, leerPesoInicial,
   CATALOGO, esCatalogoId, catalogoDe, ilusCatalogo, ejercicioDesdeCatalogo, planCatalogo,
@@ -3979,7 +3996,7 @@ function vInicio() {
     const n = ult ? L.seriesDe(ult).filter((x) => x.tipo === "trabajo").length : 0;
     const min = ult && ult.terminada_en && ult.iniciada_en ? Math.round((ult.terminada_en - ult.iniciada_en) / 60000) : null;
     h += '<span class="pequeno tenue">Última sesión · ' + esc(L.hace(c.ultimaFecha, f)) + '</span><span style="font-size:17px;font-weight:600">' + esc((ult && ult.rutina_nombre) || "Sesión") + ", " + esc(L.fechaLarga(c.ultimaFecha).replace(/ de .*/, "")) +
-      '</span><span class="pequeno tenue">' + n + " series" + (min ? " · " + min + " min" : "") + "</span>" +
+      '</span><span class="pequeno tenue">' + n + (n === 1 ? " serie" : " series") + (min ? " · " + min + " min" : "") + "</span>" +
       '<span class="mini tenue">Cuenta días habituales (' + esc(c.habituales.map((d) => L.DIAS_CORTOS[d - 1]).join(" ")) + "), sin hoy.</span>";
   } else h += '<span class="pequeno tenue">Aún no hay sesiones</span><span style="font-size:15px;font-weight:600">Tu primera sesión empieza arriba, en «Hoy».</span>';
   h += "</div></section>";
@@ -4139,13 +4156,13 @@ function calendario(f) {
   for (const c of cal.celdas) {
     if (!c) { h += "<span></span>"; continue; }
     h += '<button class="cal-dia num ' + (c.futuro ? "futuro" : "n" + c.nivel) + (c.hoy ? " hoy" : "") + '" data-a="dia" data-f="' + c.fecha + '" aria-pressed="' + (sel === c.fecha) + '" aria-label="' +
-      esc(L.fechaLarga(c.fecha) + (c.series ? ", " + c.series + " series" : "")) + '">' + c.n + "</button>";
+      esc(L.fechaLarga(c.fecha) + (c.series ? ", " + c.series + (c.series === 1 ? " serie" : " series") : "")) + '">' + c.n + "</button>";
   }
   h += "</div>";
   const cs = sel ? cal.celdas.find((x) => x && x.fecha === sel) : null;
   h += '<div class="fila entre" style="min-height:52px;padding-top:8px;border-top:1px solid var(--line)"><div class="col" style="gap:2px;min-width:0">';
   if (cs) {
-    h += '<span style="font-weight:600;font-size:14px">' + esc(L.mayuscula(L.fechaLarga(cs.fecha).replace(/ de .*/, ""))) + (cs.series ? " · " + cs.series + " series" : "") + '</span><span class="pequeno tenue">' +
+    h += '<span style="font-weight:600;font-size:14px">' + esc(L.mayuscula(L.fechaLarga(cs.fecha).replace(/ de .*/, ""))) + (cs.series ? " · " + cs.series + (cs.series === 1 ? " serie" : " series") : "") + '</span><span class="pequeno tenue">' +
       esc(cs.series ? listaGrupos(cs.grupos) : cs.hoy ? "Hoy" : cs.futuro ? "Todavía no llega" : "Descanso") + "</span>";
   } else h += '<span class="pequeno tenue">Toca un día para ver qué se trabajó.</span>';
   h += "</div>";
@@ -5714,27 +5731,46 @@ function vProgreso() {
   }
   /* ── secciones plegables ── (7 bloques: el Balance va dentro de «Músculos», Recuperación es su segunda pestaña
      y «Tu año» pasa al final, antes de Sesiones) */
-  const bal = esta ? L.balanceMuscular(estado, f) : null;
-  const musSem = {}; vol.forEach((v) => { if (v.series > 0) musSem[v.grupo] = v.series; });
-  const musAnt = {}; L.volumenSemana(estado, L.sumarDias(lunes, -7)).forEach((v) => { if (v.series > 0) musAnt[v.grupo] = v.series; });
-  const tituloMus = esta ? "Músculos de la semana" : "Músculos de esa semana";
-  const mapa = seccionMapa(musSem, { titulo: tituloMus, cortes: MAPA_CORTES.semana, plano: true,
-    kicker: "Semana · " + rango, nombre: "Mi semana" + (estado.perfil.nombre ? " · " + estado.perfil.nombre.split(" ")[0] : ""),
-    pie: L.miles(kSem) + " kg en la semana", radar: { sombra: musAnt, leyenda: esta ? ["Esta semana", "Semana anterior"] : ["Esa semana", "La semana previa"] } });
+  /* «Músculos» sigue a la pestaña Semana | Mes, igual que la tarjeta de kilos. En Mes, los cortes de color se
+     escalan por los días del mes (como en «Tu mes») y la sombra del radar es el mes anterior. */
+  const aMapa = (lista) => { const o = {}; lista.forEach((v) => { if (v.series > 0) o[v.grupo] = v.series; }); return o; };
+  const primerNombre = estado.perfil.nombre ? " · " + estado.perfil.nombre.split(" ")[0] : "";
+  let mapa, tituloMus, actual, vacioMus, periodoSub;
+  if (mes) {
+    const mesK = ui.mesKilos || f.slice(0, 7), mesActual = mesK === f.slice(0, 7), pm = L.partesFecha(mesK + "-01");
+    const ini = mesK + "-01", finM = L.sumarDias(L.mesSumar(mesK, 1) + "-01", -1);
+    const mesAnt = L.mesSumar(mesK, -1), finAnt = L.sumarDias(mesK + "-01", -1);
+    const nomM = pm ? L.NOMBRES_MES[pm.m - 1] + (String(pm.a) === f.slice(0, 4) ? "" : " " + pm.a) : "";
+    const sem = (Number(finM.slice(8, 10)) || 30) / 7;
+    actual = mesActual; tituloMus = mesActual ? "Músculos del mes" : "Músculos de ese mes";
+    periodoSub = (mesActual ? "Este mes · " : "") + L.mayuscula(nomM);
+    vacioMus = "Aparece cuando el mes tenga series de trabajo.";
+    mapa = seccionMapa(aMapa(L.volumenEntre(estado, ini, finM)), { titulo: tituloMus, cortes: [1, Math.round(6 * sem), Math.round(12 * sem)], plano: true,
+      kicker: "Mes · " + L.mayuscula(nomM), nombre: "Mi mes" + primerNombre, pie: L.miles(L.kilosEntre(estado, ini, finM)) + " kg en el mes",
+      radar: { sombra: aMapa(L.volumenEntre(estado, mesAnt + "-01", finAnt)), leyenda: mesActual ? ["Este mes", "Mes anterior"] : ["Ese mes", "El mes previo"] } });
+  } else {
+    actual = esta; tituloMus = esta ? "Músculos de la semana" : "Músculos de esa semana";
+    periodoSub = (esta ? "Esta semana · " : "") + rango;
+    vacioMus = "Aparece cuando la semana tenga series de trabajo.";
+    mapa = seccionMapa(aMapa(vol), { titulo: tituloMus, cortes: MAPA_CORTES.semana, plano: true,
+      kicker: "Semana · " + rango, nombre: "Mi semana" + primerNombre,
+      pie: L.miles(kSem) + " kg en la semana", radar: { sombra: aMapa(L.volumenSemana(estado, L.sumarDias(lunes, -7))), leyenda: esta ? ["Esta semana", "Semana anterior"] : ["Esa semana", "La semana previa"] } });
+  }
+  const bal = !mes && esta ? L.balanceMuscular(estado, f) : null;   // el balance es de los últimos 7 días: solo en Semana
   const balHtml = bal ? '<div class="col" style="gap:8px">' + bal.consejos.map((c) => '<div class="consejo"><span class="ico" aria-hidden="true">' + c.icono + "</span><span><b>" + esc(c.titulo) + "</b> " + esc(c.texto) + "</span></div>").join("") +
     '<span class="mini tenue">Balance de los últimos 7 días, en series de trabajo por grupo principal: empuje ' + bal.empuje + " · tirón " + bal.tiron + " · piernas " + bal.piernas + ". Empuje = pecho, hombro y tríceps; tirón = espalda y bíceps.</span></div>" : "";
-  const semHtml = balHtml + (mapa || '<span class="tenue pequeno">Aparece cuando la semana tenga series de trabajo.</span>');
-  const rec = esta ? L.recuperacion(estado, f) : null;
+  const semHtml = balHtml + (mapa || '<span class="tenue pequeno">' + vacioMus + "</span>");
+  const rec = actual ? L.recuperacion(estado, f) : null;
   const nd = rec ? Object.keys(rec.grupos).length : 0;
-  let musHtml = semHtml, musSub = (esta ? "Esta semana · " : "") + rango;
+  let musHtml = semHtml, musSub = periodoSub;
   if (rec) {
     const enDesc = ui.musTab === "descanso";
-    musHtml = '<div class="pestanas" role="tablist" aria-label="Qué mostrar de tus músculos"><button role="tab" data-a="musTab" data-t="semana" aria-selected="' + !enDesc + '">Esta semana</button>' +
+    musHtml = '<div class="pestanas" role="tablist" aria-label="Qué mostrar de tus músculos"><button role="tab" data-a="musTab" data-t="semana" aria-selected="' + !enDesc + '">' + (mes ? "Este mes" : "Esta semana") + "</button>" +
       '<button role="tab" data-a="musTab" data-t="descanso" aria-selected="' + enDesc + '">Descansando' + (nd ? " · " + nd : "") + "</button></div>" +
       (enDesc ? '<span class="mini tenue">Solo para hoy: qué músculos siguen descansando y cuándo estarán listos.</span>' + seccionRecuperacion(rec) : semHtml);
     musSub += " · " + (nd ? nd + (nd === 1 ? " músculo descansando" : " músculos descansando") : "todo listo para entrenar");
   }
-  h += plegable("musculos", esta ? "Músculos" : tituloMus, musSub, musHtml);
+  h += plegable("musculos", actual ? "Músculos" : tituloMus, musSub, musHtml);
   let vh = '<section class="col" style="gap:12px" aria-label="Series efectivas por grupo"><span class="pequeno tenue">' + enBanda + " de " + vol.length + " grupos en la banda 10–20 · secundarios cuentan 0,5</span>" +
     '<div class="col" style="gap:6px"><div class="fila mini tenue" aria-hidden="true" style="gap:8px"><span style="width:84px"></span><div style="position:relative;flex:1 1 auto;height:14px"><span style="position:absolute;left:41.67%;transform:translateX(-50%)">10</span><span style="position:absolute;left:83.33%;transform:translateX(-50%)">20</span></div><span style="width:30px"></span></div>';
   for (const v of vol) {
@@ -5776,7 +5812,7 @@ function vProgreso() {
   const inval = estado.sesiones.filter((s) => !L.esFecha(s.fecha)).length;
   h += plegable("sesiones", "Sesiones", ses.length ? ses.length + (ses.length === 1 ? " terminada" : " terminadas") : "Ninguna todavía", (ses.length ? '<div class="lista">' + ses.slice(0, ui.verSesiones).map((s) => {
     const n = L.seriesDe(s).filter((x) => x.tipo === "trabajo").length;
-    return '<button class="it" data-a="ir" data-v="resumen" data-id="' + esc(s.id) + '"><span class="txt"><b>' + esc(L.mayuscula(L.fechaLarga(s.fecha)) + (String(s.fecha).slice(0, 4) !== L.fechaLocal().slice(0, 4) ? " de " + String(s.fecha).slice(0, 4) : "")) + "</b><span>" + esc([s.rutina_nombre || "Sesión", n + " series", durTexto(s)].filter(Boolean).join(" · ")) + "</span></span>" + ic("der", 18) + "</button>";
+    return '<button class="it" data-a="ir" data-v="resumen" data-id="' + esc(s.id) + '"><span class="txt"><b>' + esc(L.mayuscula(L.fechaLarga(s.fecha)) + (String(s.fecha).slice(0, 4) !== L.fechaLocal().slice(0, 4) ? " de " + String(s.fecha).slice(0, 4) : "")) + "</b><span>" + esc([s.rutina_nombre || "Sesión", n + (n === 1 ? " serie" : " series"), durTexto(s)].filter(Boolean).join(" · ")) + "</span></span>" + ic("der", 18) + "</button>";
   }).join("") + "</div>" : '<span class="tenue pequeno">Las sesiones terminadas aparecen aquí para verlas o corregirlas.</span>') +
     (ses.length > ui.verSesiones ? '<button class="btn texto" data-a="masSesiones">Ver más</button>' : "") + (inval ? '<span class="mini tenue">' + inval + " sesión(es) con fecha inválida se conservan pero no se muestran.</span>" : ""));
   return h + "</main>";
@@ -6844,7 +6880,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "13594a0178"; /*VERSION-APP*/
+const VERSION_APP = "18e5ef971c"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7983,6 +8019,24 @@ A.bloqueoRobar = async () => {
   if (!await confirmar("Usar aquí", "La otra pestaña quedará en solo lectura y esta toma el control con los datos guardados.", "Usar aquí")) return;
   const b = $("#bloqueo"); if (b) b.remove(); arrancar(true);
 };
+/** Al abrir (o volver a) la app: cierra la sesión que quedó abierta 3 horas sin anotar nada. Setra no corre en
+    segundo plano, así que se revisa aquí. Sin series confirmadas, se descarta (igual que al terminarla vacía). */
+function revisarOlvidada(alArrancar) {
+  const s = estado && L.sesionEnCurso(estado); if (!s || P.soloLectura()) return false;
+  const o = L.sesionOlvidada(s, Date.now()); if (!o) return false;
+  if (o.vacia) { if (!cambiar((d) => { d.sesiones = d.sesiones.filter((x) => x.id !== s.id); }, true)) return false; }
+  else {
+    if (!cambiar(() => { L.cerrarOlvidada(s, o.ultima); }, true)) return false;
+    const lg = L.logrosParaCelebrar(estado, s.id);   // sin celebración: se marcan como vistos en silencio
+    if (lg.cambia) cambiar((d) => { const v = L.sanearVistos(d.vistos); v.logros = lg.vistos; d.vistos = v; }, true);
+  }
+  const cuando = s.fecha === hoy() ? "de hoy" : "del " + L.fechaLarga(s.fecha);
+  if (!alArrancar) { if (ui.vista === "sesion" || ui.vista === "elegir") ir("inicio", {}, true); else render(true); }   // al arrancar, arrancar() elige la vista
+  setTimeout(() => toast(o.vacia ? "Tu sesión " + cuando + " quedó abierta sin series: la descartamos"
+    : "Tu sesión " + cuando + " quedó abierta: la cerramos con lo que anotaste" + (s.terminada_en - s.iniciada_en >= 60000 && durTexto(s) ? " (" + durTexto(s) + ")" : "")), alArrancar ? 1500 : 500);
+  return true;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && estado && !DEMO) revisarOlvidada(); });
 async function arrancar(robar) {
   let r;
   try { r = await P.iniciar({ robar: robar }); }
@@ -7994,6 +8048,7 @@ async function arrancar(robar) {
   else if (r.estado === "ilegible") { estado = null; ui.vista = "rescate"; }
   /* Bienvenida solo con un estado leído BIEN y vacío: nunca por una lectura fallida (ilegible va a Rescate). */
   const darBienvenida = !!estado && r.estado !== "sin-almacenamiento" && !estado.perfil.bienvenida_hecha && L.estaVacio(estado);
+  if (estado && !DEMO && ui.vista !== "rescate") revisarOlvidada(true);
   const enCurso = estado && L.sesionEnCurso(estado);
   try { history.replaceState({ vista: "inicio", params: {} }, ""); } catch (e) {}
   if (darBienvenida) { ui.paso = 1; ir("bienvenida", {}, true); }
