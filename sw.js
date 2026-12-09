@@ -12,12 +12,12 @@
 // «actualizar») cuando es seguro: al abrir, al pasar a segundo plano o, de
 // último recurso, cuando el usuario toca «Actualizar».
 
-const VERSION = "31d82dc18e";
+const VERSION = "c2bfef049b";
 const CACHE = "rutina-app-" + VERSION;
 // Animaciones 3D de ejercicios (m3d/…): no van en la instalación; se guardan la primera vez que se ven, en un
 // caché aparte que sobrevive a las versiones (el nombre del archivo lleva la huella de su contenido).
 const MEDIOS = "rutina-medios";
-const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png", "icono.svg", "icono-apple.png"];
+const ARCHIVOS = ["./", "index.html", "manifest.webmanifest", "icono-192.png", "icono-512.png", "icono-maskable-512.png", "icono.svg", "icono-apple.png", "jsqr.js"];   // jsqr.js: lector de QR (Escanear QR en iPhone)
 
 self.addEventListener("install", (ev) => {
   // cache: "reload" salta el caché HTTP de GitHub Pages (10 min): así la versión
