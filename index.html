@@ -4590,7 +4590,7 @@ function seccionRecuperacion(r) {
   return '<div class="mapa-figs" role="img" aria-label="' + esc("Músculos descansando: " + gs.map((g) => L.textoGrupo(g) + ", " + cuando(r.grupos[g])).join("; ")) + '">' +
     svgMapa(sexo + "-frente", r.grupos, c, "app") + svgMapa(sexo + "-espalda", r.grupos, c, "app") + "</div>" +
     '<div class="mapa-chips">' + gs.map((g) => '<span><i class="mp-' + Math.max(0, nivelMapa(r.grupos[g], c)) + '"></i>' + esc(L.textoGrupo(g) + " · " + cuando(r.grupos[g])) + "</span>").join("") + "</div>" +
-    listosTxt + '<span class="mini tenue">Estimación según tus series: 1 día de descanso con pocas series, 2 días desde 3 series y 3 días desde 6. Color más intenso = más días por delante.</span>';
+    listosTxt + '<span class="mini tenue">Calculado con tus series de los últimos días: más series, más descanso (de 1 a 3 días). Color más intenso = le falta más.</span>';
 }
 function imagenDeSvg(svg) {
   return new Promise((ok, mal) => {
@@ -5603,7 +5603,7 @@ function progAbierta() {
   if (ui.progAbierta === undefined) {
     let v = null;
     try { v = localStorage.getItem(CLAVE_PROG_ABIERTA); } catch (e) { /* sin almacenamiento: se usa la de omisión */ }
-    ui.progAbierta = v == null ? "musculos" : v;
+    ui.progAbierta = v == null || v === "balance" || v === "recuperacion" ? "musculos" : v;   // esas dos ahora viven en «Músculos»
   }
   return ui.progAbierta;
 }
@@ -5694,29 +5694,29 @@ function vProgreso() {
     if (pm && L.sesionesDelMes(estado, mesK).length >= L.MES_MIN_SESIONES)
       h += '<button class="btn ancho" data-a="tuMes" data-mes="' + mesK + '">🗓️ Ver «Tu ' + esc(L.NOMBRES_MES[pm.m - 1]) + "»</button>";
   }
-  /* ── secciones plegables ── */
-  const bal = L.balanceMuscular(estado, f);
-  if (bal) {
-    h += plegable("balance", "Balance muscular", "Últimos 7 días · " + bal.consejos.length + (bal.consejos.length === 1 ? " consejo" : " consejos"),
-      bal.consejos.map((c) => '<div class="consejo"><span class="ico" aria-hidden="true">' + c.icono + "</span><span><b>" + esc(c.titulo) + "</b> " + esc(c.texto) + "</span></div>").join("") +
-      '<span class="mini tenue">Series de trabajo por grupo principal: empuje ' + bal.empuje + " · tirón " + bal.tiron + " · piernas " + bal.piernas + ". Empuje = pecho, hombro y tríceps; tirón = espalda y bíceps.</span>");
-  }
+  /* ── secciones plegables ── (7 bloques: el Balance va dentro de «Músculos», Recuperación es su segunda pestaña
+     y «Tu año» pasa al final, antes de Sesiones) */
+  const bal = esta ? L.balanceMuscular(estado, f) : null;
   const musSem = {}; vol.forEach((v) => { if (v.series > 0) musSem[v.grupo] = v.series; });
   const musAnt = {}; L.volumenSemana(estado, L.sumarDias(lunes, -7)).forEach((v) => { if (v.series > 0) musAnt[v.grupo] = v.series; });
   const tituloMus = esta ? "Músculos de la semana" : "Músculos de esa semana";
   const mapa = seccionMapa(musSem, { titulo: tituloMus, cortes: MAPA_CORTES.semana, plano: true,
     kicker: "Semana · " + rango, nombre: "Mi semana" + (estado.perfil.nombre ? " · " + estado.perfil.nombre.split(" ")[0] : ""),
     pie: L.miles(kSem) + " kg en la semana", radar: { sombra: musAnt, leyenda: esta ? ["Esta semana", "Semana anterior"] : ["Esa semana", "La semana previa"] } });
-  h += plegable("musculos", tituloMus, (esta ? "Esta semana · " : "") + rango, mapa || '<span class="tenue pequeno">Aparece cuando la semana tenga series de trabajo.</span>');
+  const balHtml = bal ? '<div class="col" style="gap:8px">' + bal.consejos.map((c) => '<div class="consejo"><span class="ico" aria-hidden="true">' + c.icono + "</span><span><b>" + esc(c.titulo) + "</b> " + esc(c.texto) + "</span></div>").join("") +
+    '<span class="mini tenue">Balance de los últimos 7 días, en series de trabajo por grupo principal: empuje ' + bal.empuje + " · tirón " + bal.tiron + " · piernas " + bal.piernas + ". Empuje = pecho, hombro y tríceps; tirón = espalda y bíceps.</span></div>" : "";
+  const semHtml = balHtml + (mapa || '<span class="tenue pequeno">Aparece cuando la semana tenga series de trabajo.</span>');
   const rec = esta ? L.recuperacion(estado, f) : null;
+  const nd = rec ? Object.keys(rec.grupos).length : 0;
+  let musHtml = semHtml, musSub = (esta ? "Esta semana · " : "") + rango;
   if (rec) {
-    const nd = Object.keys(rec.grupos).length;
-    h += plegable("recuperacion", "Recuperación", "Hoy · " + (nd ? nd + (nd === 1 ? " músculo descansando" : " músculos descansando") : "todo listo"), seccionRecuperacion(rec));
+    const enDesc = ui.musTab === "descanso";
+    musHtml = '<div class="pestanas" role="tablist" aria-label="Qué mostrar de tus músculos"><button role="tab" data-a="musTab" data-t="semana" aria-selected="' + !enDesc + '">Esta semana</button>' +
+      '<button role="tab" data-a="musTab" data-t="descanso" aria-selected="' + enDesc + '">Descansando' + (nd ? " · " + nd : "") + "</button></div>" +
+      (enDesc ? '<span class="mini tenue">Solo para hoy: qué músculos siguen descansando y cuándo estarán listos.</span>' + seccionRecuperacion(rec) : semHtml);
+    musSub += " · " + (nd ? nd + (nd === 1 ? " músculo descansando" : " músculos descansando") : "todo listo para entrenar");
   }
-  if (L.sesionesValidas(estado).some(L.tieneTrabajo)) {
-    const an = L.actividadAnio(estado, f);
-    if (an) h += plegable("anio", "Tu año", an.dias + (an.dias === 1 ? " día entrenado" : " días entrenados") + " en los últimos 12 meses", seccionAnio(an));
-  }
+  h += plegable("musculos", esta ? "Músculos" : tituloMus, musSub, musHtml);
   let vh = '<section class="col" style="gap:12px" aria-label="Series efectivas por grupo"><span class="pequeno tenue">' + enBanda + " de " + vol.length + " grupos en la banda 10–20 · secundarios cuentan 0,5</span>" +
     '<div class="col" style="gap:6px"><div class="fila mini tenue" aria-hidden="true" style="gap:8px"><span style="width:84px"></span><div style="position:relative;flex:1 1 auto;height:14px"><span style="position:absolute;left:41.67%;transform:translateX(-50%)">10</span><span style="position:absolute;left:83.33%;transform:translateX(-50%)">20</span></div><span style="width:30px"></span></div>';
   for (const v of vol) {
@@ -5749,6 +5749,10 @@ function vProgreso() {
     eh += "</div></section>";
   }
   h += plegable("ejercicio", "Por ejercicio", conDatos.length ? conDatos.length + (conDatos.length === 1 ? " ejercicio con datos" : " ejercicios con datos") + (dest.length ? " · 1RM de destacados" : "") : "Sin datos todavía", eh);
+  if (L.sesionesValidas(estado).some(L.tieneTrabajo)) {
+    const an = L.actividadAnio(estado, f);
+    if (an) h += plegable("anio", "Tu año", an.dias + (an.dias === 1 ? " día entrenado" : " días entrenados") + " en los últimos 12 meses", seccionAnio(an));
+  }
   // historial de sesiones
   const ses = L.sesionesValidas(estado).filter((s) => s.terminada_en != null).sort((a, b) => L.ordenSesion(b, a));
   const inval = estado.sesiones.filter((s) => !L.esFecha(s.fecha)).length;
@@ -5768,7 +5772,7 @@ function tarjetaBalance(compacta) {
     cs.map((c) => '<div class="consejo"><span class="ico" aria-hidden="true">' + c.icono + "</span><span><b>" + esc(c.titulo) + "</b> " + esc(c.texto) + "</span></div>").join("") +
     (compacta ? (b.consejos.length > 1 ? '<span class="mini tenue">Un consejo más en Progreso.</span>' : "")
       : '<span class="mini tenue">Series de trabajo por grupo principal: empuje ' + b.empuje + " · tirón " + b.tiron + " · piernas " + b.piernas + ". Empuje = pecho, hombro y tríceps; tirón = espalda y bíceps.</span>");
-  return compacta ? '<button class="tarjeta col" style="gap:8px" data-a="ir" data-v="progreso" aria-label="Balance muscular: ' + esc(cs.map((c) => c.titulo + " " + c.texto).join(" ")) + '">' + cuerpo + "</button>"
+  return compacta ? '<button class="tarjeta col" style="gap:8px" data-a="verBalance" aria-label="Balance muscular: ' + esc(cs.map((c) => c.titulo + " " + c.texto).join(" ")) + '">' + cuerpo + "</button>"
     : '<section class="tarjeta col" style="gap:8px" aria-label="Balance muscular">' + cuerpo + "</section>";
 }
 /* ── Logros (L.logrosDe): conseguidos con su fecha y pendientes con su progreso ── */
@@ -6813,7 +6817,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "0ca97416fb"; /*VERSION-APP*/
+const VERSION_APP = "14d9239b74"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7845,6 +7849,9 @@ A.tuMes = (el) => abrirTuMes(el.dataset.mes);
 A.descartarMes = (el) => { descartarMes(el.dataset.mes); toast("Listo. «Tu mes» sigue en Progreso"); };
 A.verLogros = () => { statSumar("vl"); cerrarHojas(); abrirCapa("hoja", seccionLogros()); };
 A.periodo = (el) => { ui.periodo = el.dataset.p === "mes" ? "mes" : "semana"; render(); };
+A.musTab = (el) => { ui.musTab = el.dataset.t === "descanso" ? "descanso" : "semana"; render(); };
+/** Desde Inicio: abre Progreso con «Músculos · Esta semana», donde está el balance completo. */
+A.verBalance = () => { ui.musTab = "semana"; guardarProgAbierta("musculos"); ir("progreso"); };
 A.programas = () => { cerrarHojas(); abrirCapa("hoja", hojaProgramas()); };
 A.verPrograma = (el) => verPrograma(el.dataset.p);
 /** Historial importado o restaurado: todo lo ya logrado queda como visto, sin festejo masivo. */
