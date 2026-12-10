@@ -3095,6 +3095,75 @@ function aplicarImportar(d, plan) {
   return { sesiones: nuevas.length, ejercicios: crear.length };
 }
 
+/* ── estadísticas anónimas: cómo y qué entrena (solo números y categorías) ──────────────────
+   Instantánea de las sesiones terminadas de los últimos 28 días. Nunca nombres, kilos ni texto. */
+const TRAMOS_HORA = ["mad", "man", "mdi", "tar", "noc"];       // 0–6, 6–12, 12–15, 15–19, 19–24
+/** Código corto y estable (5 caracteres base 36) de un ejercicio de la lista base o del catálogo; «pers» si es propio,
+    importado sin catálogo o ya no existe. Sale del hash de «b:código» o «c:id del catálogo»: no depende del orden. */
+function codigoEj(e) {
+  const corto = (k) => hashImp(k).slice(-5).padStart(5, "0");
+  if (e && e.base_codigo && BASE.some((b) => b[0] === e.base_codigo)) return corto("b:" + e.base_codigo);
+  if (e && esCatalogoId(e.catalogo_id) && catalogoDe(e.catalogo_id)) return corto("c:" + e.catalogo_id);
+  return "pers";
+}
+/** { código: nombre } de toda la lista base y el catálogo (para la tabla de nombres de apps-script/contador.gs). */
+function tablaCodigosEj() {
+  const t = {};
+  BASE.forEach((b) => { t[codigoEj({ base_codigo: b[0] })] = b[1]; });
+  CATALOGO.forEach((c) => { t[codigoEj({ catalogo_id: c[0] })] = c[1]; });
+  return t;
+}
+/** → { hr, ds, du, ne, ns, gm, ej } o null si no hay sesiones terminadas en los últimos 28 días.
+    hr: tramo horario más frecuente al iniciar · ds: días con sesión, lunes a domingo («1010100») · du: duración mediana
+    lt30|30a60|gt60 · ne/ns: medianas de ejercicios y de series de trabajo hechas por sesión (con tope) · gm: 3 grupos con
+    más series de trabajo (grupo principal) · ej: 3 ejercicios en más sesiones (códigos de codigoEj, sin repetir «pers»). */
+function statsEntreno(estado, hoy) {
+  const desde = sumarDias(hoy, -27);
+  const ses = arr(estado && estado.sesiones).filter((s) => s && s.terminada_en != null && esFecha(s.fecha) && s.fecha >= desde && s.fecha <= hoy);
+  if (!ses.length) return null;
+  const ejs = new Map(arr(estado.ejercicios).map((e) => [e.id, e]));
+  const mediana = (l) => { if (!l.length) return null; const o = l.slice().sort((a, b) => a - b), m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; };
+  const out = {};
+  const tramos = [0, 0, 0, 0, 0], dias = [0, 0, 0, 0, 0, 0, 0], durs = [], nEj = [], nSe = [], porGrupo = {}, uso = new Map();
+  ses.forEach((s) => {
+    const ini = numO(s.iniciada_en, null), fin = numO(s.terminada_en, null);
+    if (ini !== null) { const h = new Date(ini).getHours(); tramos[h < 6 ? 0 : h < 12 ? 1 : h < 15 ? 2 : h < 19 ? 3 : 4]++; }
+    const d = diaIso(s.fecha); if (d >= 1 && d <= 7) dias[d - 1] = 1;
+    if (ini !== null && fin !== null && fin > ini) durs.push((fin - ini) / 60000);
+    let ne = 0, ns = 0;
+    arr(s.ejercicios).forEach((b) => {
+      const hechas = arr(b.filas).filter((f) => f && f.hecha);
+      if (!hechas.length) return;
+      const trabajo = hechas.filter((f) => f.tipo === "trabajo").length, e = ejs.get(b.ejercicio_id);
+      ne++; ns += trabajo;
+      if (e && trabajo && GRUPOS.some((g) => g.valor === e.grupo)) porGrupo[e.grupo] = (porGrupo[e.grupo] || 0) + trabajo;
+      const u = uso.get(b.ejercicio_id) || { id: b.ejercicio_id, ses: 0, series: 0, e: e };
+      u.ses++; u.series += hechas.length; uso.set(b.ejercicio_id, u);
+    });
+    nEj.push(ne); nSe.push(ns);
+  });
+  const max = Math.max.apply(null, tramos);
+  if (max > 0) out.hr = TRAMOS_HORA[tramos.indexOf(max)];
+  out.ds = dias.join("");
+  const md = mediana(durs);
+  if (md !== null) out.du = md < 30 ? "lt30" : md <= 60 ? "30a60" : "gt60";
+  out.ne = Math.min(30, Math.round(mediana(nEj)));
+  out.ns = Math.min(99, Math.round(mediana(nSe)));
+  const gm = Object.keys(porGrupo).sort((a, b) => porGrupo[b] - porGrupo[a] || (a < b ? -1 : 1)).slice(0, 3);
+  if (gm.length) out.gm = gm.join(".");
+  const ej = [];
+  Array.from(uso.values()).sort((a, b) => b.ses - a.ses || b.series - a.series || (a.id < b.id ? -1 : 1))
+    .forEach((u) => { const c = codigoEj(u.e); if (ej.length < 3 && ej.indexOf(c) < 0) ej.push(c); });
+  if (ej.length) out.ej = ej.join(".");
+  return out;
+}
+/** ¿La rutina guardada tiene una superserie que antes no tenía? (pares «id>id siguiente»; antes = null si es nueva) */
+function superNueva(antes, despues) {
+  const pares = (r) => arr(r && r.ejercicios).map((x, i, l) => (x && x.superserie === true && l[i + 1] ? x.ejercicio_id + ">" + l[i + 1].ejercicio_id : "")).filter(Boolean);
+  const a = pares(antes);
+  return pares(despues).some((k) => a.indexOf(k) < 0);
+}
+
 return {
   APP_ID, VERSION_ESQUEMA, GRUPOS, EQUIPOS, DESCANSOS, DIAS_CORTOS, NOMBRES_DIA, NOMBRES_MES, SERIES_MIN, SERIES_MAX, AJUSTES_OMISION, BASE,
   textoGrupo, textoEquipo, nuevoId, dosDig: dos,
@@ -3114,7 +3183,8 @@ return {
   leerCsv, leerHistorialCsv, planImportar, aplicarImportar, normalImp, IMPORT_ALIAS, grupoImp, equipoImp, fechaHoraImp, duracionImp, rirDeRpe,
   MES_MIN_SESIONES, mesParaAviso, sesionesDelMes, resumenDelMes, PROGRAMAS, planPrograma,
   BANCO, zonaRutinaBanco, zonaQueToca, sugerenciasBanco, nombreRefBanco, empezarSugerida, guardarSugerida,
-  ZONAS_SUG, TEXTO_ZONA, META_ZONA, diasPorZona, sugerenciasZona
+  ZONAS_SUG, TEXTO_ZONA, META_ZONA, diasPorZona, sugerenciasZona,
+  TRAMOS_HORA, codigoEj, tablaCodigosEj, statsEntreno, superNueva
 };
 })();
 
@@ -3840,6 +3910,9 @@ document.addEventListener("visibilitychange", () => { if (document.visibilitySta
 /* ── navegación (con historial: el botón atrás de Android funciona) ── */
 function ir(vista, params, reemplazar) {
   if (vista === "progreso" && ui.vista !== "progreso") statSumar("vp");
+  if (vista === "ficha" && params) {                       // ficha con animación 3D (la misma condición con que vFicha la muestra)
+    try { const e = L.ejercicioPorId(estado, params.id); if (e && !e.tiene_foto && ilusDe(e) && anim3d(carpeta3d(e))) statSumar("xg"); } catch (x) {}
+  }
   if (ui.vista === "rutina" && vista !== "rutina" && vista !== "elegir") salirRutina();   // el editor guarda al salir
   if (ui.vista === "elegir" && ui.params && ui.params.para === "alternativa" && "grupoAntesAlt" in ui) { ui.grupo = ui.grupoAntesAlt; delete ui.grupoAntesAlt; }   // el filtro de músculo era solo para elegir la alternativa
   ui.vista = vista; ui.params = params || {}; ui.edicion = null; ui.rirFila = null; ui.recien = null;
@@ -4377,7 +4450,7 @@ function bloqueAbierto(s, b, i, corrigiendo) {
   h += '<span class="mini tenue" style="text-align:center">Toca el número de una serie para corregirla o borrarla; mantenlo presionado para marcarla como calentamiento.</span></article>';
   /* Enlaces chicos debajo de la tarjeta: solo los que tienen algo detrás. */
   const alt = ofertaReemplazo(s, b);
-  if (alt && !b.filas.some((f) => f.hecha)) h += '<button class="btn ancho" data-a="usarAlt" data-i="' + i + '" data-id="' + esc(alt.id) + '">' + (alt.vuelta ? "Volver a " : "¿Ocupado? Usar ") + esc(alt.nombre) + "</button>";
+  if (alt && !b.filas.some((f) => f.hecha)) h += '<button class="btn ancho" data-a="usarAlt" data-i="' + i + '" data-id="' + esc(alt.id) + '"' + (alt.vuelta ? ' data-vuelta="1"' : "") + ">" + (alt.vuelta ? "Volver a " : "¿Ocupado? Usar ") + esc(alt.nombre) + "</button>";
   h += '<nav class="ej-enlaces" aria-label="Más sobre este ejercicio">';
   const conDiscos = existe && e.equipo === "barra";      // con «Discos» no caben los textos largos en 360 px: van cortos
   if (existe) h += '<button class="btn texto" data-a="ir" data-v="ficha" data-id="' + esc(e.id) + '" aria-label="Detalles del ejercicio">' + (conDiscos ? "Detalles" : "Detalles del ejercicio") + "</button>";
@@ -5570,6 +5643,7 @@ function guardarBorradorRutina(r) {
   }, true)) return { ok: false, error: "Solo lectura" };
   const eraNueva = r.esNueva;
   if (eraNueva) statOrigen("man", antes.length);
+  if (L.superNueva(antes.find((x) => x.id === res.id) || null, res.rutinas.find((x) => x.id === res.id))) statSumar("xs");
   r.id = res.id; r.esNueva = false; r.firma = firmaRutina(r); r.desdeSesion = null;
   return { ok: true, guardada: true, eraNueva, antes, id: res.id };
 }
@@ -6342,7 +6416,8 @@ const A = {
     if (!await confirmar("Actualizar rutina", "«" + esc(r.nombre) + "» quedará con los " + s.ejercicios.length + " ejercicios de hoy. Las sesiones pasadas no cambian.", "Actualizar")) return;
     const res = L.guardarRutina(estado, { id: r.id, nombre: r.nombre, ejercicios: s.ejercicios.map((b) => { const previo = r.ejercicios.find((x) => x.ejercicio_id === b.ejercicio_id); return Object.assign({ ejercicio_id: b.ejercicio_id, series: b.series_plan }, previo && previo.alternativa ? { alternativa: previo.alternativa } : {}, b.superserie === true ? { superserie: true } : {}); }) });
     if (!res.ok) { aviso("No se guardó", esc(res.error)); return; }
-    cambiar((d) => { d.rutinas = res.rutinas; }); toast("Rutina actualizada");
+    const ok = cambiar((d) => { d.rutinas = res.rutinas; }); toast("Rutina actualizada");
+    if (ok && L.superNueva(r, res.rutinas.find((x) => x.id === r.id))) statSumar("xs");
   },
   rutinaDeSesion() {
     const s = sesionActual(); if (!s || !s.ejercicios.length) { toast("La sesión no tiene ejercicios"); return; }
@@ -6527,6 +6602,7 @@ const A = {
     if (b.filas.some((f) => f.hecha)) { toast("Ya tiene series anotadas: agrega otro ejercicio con «+»"); return; }
     const e = L.ejercicioPorId(estado, el.dataset.id); if (!e || e.activo === false) return;
     cambiarBloqueA(s, i, e.id); render(); toast("Cambiado a «" + e.nombre + "»");
+    if (el.dataset.vuelta !== "1") statSumar("xa");             // «¿Ocupado? Usar X» (volver al original no cuenta)
   },
   rutSeries(el) { const x = ui.rutina.ejercicios[+el.dataset.i]; x.series = Math.min(10, Math.max(1, x.series + +el.dataset.d)); render(); },
   rutMover(el) { const l = ui.rutina.ejercicios, i = +el.dataset.i, j = i + +el.dataset.d; if (j < 0 || j >= l.length) return; const t = l[i]; l[i] = l[j]; l[j] = t; render(); },
@@ -6540,12 +6616,13 @@ const A = {
     const r = ui.rutina;
     const res = L.guardarRutina(estado, { id: r.esNueva ? null : r.id, nombre: r.nombre, ejercicios: r.ejercicios }, Date.now());
     if (!res.ok) { $("#error-rut").textContent = res.error; return; }
-    const habia = estado.rutinas.length;
+    const habia = estado.rutinas.length, previa = estado.rutinas.find((x) => x.id === res.id) || null;
     if (!cambiar((d) => {
       d.rutinas = res.rutinas;                                  // una sola asignación: atómico
       if (r.desdeSesion) { const s = L.sesionPorId(d, r.desdeSesion); if (s) { s.rutina_id = res.id; s.rutina_nombre = r.nombre.trim(); } }
     }, true)) return;
     if (r.esNueva) statOrigen("man", habia);
+    if (L.superNueva(previa, res.rutinas.find((x) => x.id === res.id))) statSumar("xs");
     ui.tabEj = "rutinas"; toast("Rutina guardada");
     ui.rutina = null;                                           // ya guardada: salir no vuelve a guardar
     if (r.desdeSesion) A.atras(); else ir("ejercicios", {}, true);
@@ -6880,7 +6957,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "18e5ef971c"; /*VERSION-APP*/
+const VERSION_APP = "0945a32d5f"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -6908,7 +6985,13 @@ const DEP_GUIA = (() => {
    desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
    GET salió (mejor esfuerzo). Parámetros documentados en apps-script/contador.gs. País: solo por la zona horaria del teléfono. */
 const STATS_CLAVE = "rutina-gym-v1:stats";
-const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg", "ei", "ia"];
+const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg", "ei", "ia",
+  /* 2026-12-10 · uso de funciones: superserie nueva en una rutina, «¿Ocupado? Usar X», calculadora de discos, ficha con
+     animación 3D, mostrar QR, QR escaneado con éxito, «Mes» en Progreso */
+  "xs", "xa", "xd", "xg", "xq", "xe", "xm",
+  /* importaciones exitosas desde Strong, Hevy y FitNotes; sesiones olvidadas cerradas solas (con series / vacías, descartadas) */
+  "is", "ih", "if", "ov", "od"];
+const STATS_IMPORT = { strong: "is", hevy: "ih", fitnotes: "if" };
 const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "man", "comp"];
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
@@ -6996,6 +7079,8 @@ function statsParams() {
   p.ge = fg === "hombre" ? "h" : fg === "mujer" ? "m" : "nd";
   p.gi = o.gi ? 1 : 0;                                   // se mostró la guía de instalación
   p.tu = o.tu === 1 || o.tu === 2 ? o.tu : 0;            // recorrido: 1 completo, 2 saltado
+  /* Cómo y qué entrena (últimos 28 días): hr ds du ne ns gm ej. Sin sesiones en ese lapso, no va nada. */
+  try { const en = estado ? L.statsEntreno(estado, hoyF) : null; if (en) Object.assign(p, en); } catch (e) { /* sin instantánea: el resto sigue */ }
   return { p, enviados };
 }
 /* Errores de JavaScript: solo se cuenta (y la pantalla), nunca el mensaje. */
@@ -7765,7 +7850,7 @@ async function pasoEscaneo(e) {
     if (escaneo !== e) return;
     if (t) {
       const carga = extraerCarga(t);
-      if (carga) { cerrarCapa(e.capa, null); await recibirCarga(carga); return; }
+      if (carga) { cerrarCapa(e.capa, null); statSumar("xe"); await recibirCarga(carga); return; }
       textoEscaneo(e, "Este QR no es una rutina de Setra"); e.aviso = Date.now();
     } else if (e.aviso && Date.now() - e.aviso > 2500) { textoEscaneo(e, ESC_APUNTA); e.aviso = 0; }
   } catch (x) { /* un cuadro que no se pudo leer: sigue */ }
@@ -7808,6 +7893,7 @@ Object.assign(A, {
     }
     ui.discos = { ej: e.id, total: total, nota: nota, abierto: false, foco: "", capa: null };
     ui.discos.capa = abrirCapa("dialogo", htmlDiscos(), () => { ui.discos = null; }, "discos");
+    statSumar("xd");
   },
   discosPaso(el) {
     if (!ui.discos) return;
@@ -7846,6 +7932,7 @@ Object.assign(A, {
       '<p class="pequeno tenue" style="margin:6px 0 0">Si tu amigo usa iPhone, que lo escanee desde Setra: Rutinas → Escanear QR.</p></div>' +
       '<div class="botones"><button class="btn ancho" data-a="cerrarCapa" data-capa="{capa}">Cerrar</button></div>', null, "qr");
     ajustarQR();
+    statSumar("xq");
   },
   async escanearQR() {
     pararEscaneo();
@@ -7911,7 +7998,7 @@ A.abrirRecap = abrirRecap;
 A.tuMes = (el) => abrirTuMes(el.dataset.mes);
 A.descartarMes = (el) => { descartarMes(el.dataset.mes); toast("Listo. «Tu mes» sigue en Progreso"); };
 A.verLogros = () => { statSumar("vl"); cerrarHojas(); abrirCapa("hoja", seccionLogros()); };
-A.periodo = (el) => { ui.periodo = el.dataset.p === "mes" ? "mes" : "semana"; render(); };
+A.periodo = (el) => { const mes = el.dataset.p === "mes"; if (mes && ui.periodo !== "mes") statSumar("xm"); ui.periodo = mes ? "mes" : "semana"; render(); };
 /** Tu año: detalle del día tocado, sin repintar (así no se pierde el desplazamiento del mapa). */
 A.anioDia = (el) => {
   const det = document.getElementById("anio-det"); if (!det) return;
@@ -8005,6 +8092,7 @@ A.impTraer = async (el) => {
   try { await P.respaldarAhora(); } catch (e) { /* el respaldo nunca impide seguir (igual que al guardar) */ }
   let res = null;
   if (!cambiar((d) => { res = L.aplicarImportar(d, plan); marcarLogrosVistos(d); })) { el.disabled = false; return; }
+  if (res && res.sesiones && STATS_IMPORT[im.leido && im.leido.fuente]) statSumar(STATS_IMPORT[im.leido.fuente]);   // solo qué app, nunca el archivo
   cerrarCapa(el.dataset.capa, null);
   try { await P.guardarAhora(); } catch (e) { /* queda pendiente: el autoguardado lo reintenta */ }
   const n = res ? res.sesiones : 0;
@@ -8024,9 +8112,10 @@ A.bloqueoRobar = async () => {
 function revisarOlvidada(alArrancar) {
   const s = estado && L.sesionEnCurso(estado); if (!s || P.soloLectura()) return false;
   const o = L.sesionOlvidada(s, Date.now()); if (!o) return false;
-  if (o.vacia) { if (!cambiar((d) => { d.sesiones = d.sesiones.filter((x) => x.id !== s.id); }, true)) return false; }
+  if (o.vacia) { if (!cambiar((d) => { d.sesiones = d.sesiones.filter((x) => x.id !== s.id); }, true)) return false; statSumar("od"); }
   else {
     if (!cambiar(() => { L.cerrarOlvidada(s, o.ultima); }, true)) return false;
+    statSumar("ov");
     const lg = L.logrosParaCelebrar(estado, s.id);   // sin celebración: se marcan como vistos en silencio
     if (lg.cambia) cambiar((d) => { const v = L.sanearVistos(d.vistos); v.logros = lg.vistos; d.vistos = v; }, true);
   }
