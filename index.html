@@ -2148,7 +2148,7 @@ function aplicarCompartida(estado, plan, op) {
   const reactivar = new Set(op.reactivar ? plan.retirados : []);
   const ejercicios = arr(estado.ejercicios).map((e) => (reactivar.has(e.id) ? Object.assign({}, e, { activo: true }) : e)).concat(plan.creados);
   const tmp = { ejercicios: ejercicios, rutinas: arr(estado.rutinas) };
-  const res = guardarRutina(tmp, { id: null, nombre: plan.nombre, ejercicios: plan.items.filter((i) => i.ejercicio_id).map((i) => ({ ejercicio_id: i.ejercicio_id, series: i.series })) }, op.ahora);
+  const res = guardarRutina(tmp, { id: null, nombre: plan.nombre, ejercicios: plan.items.filter((i) => i.ejercicio_id).map((i) => Object.assign({ ejercicio_id: i.ejercicio_id, series: i.series }, i.superserie === true ? { superserie: true } : {})) }, op.ahora);
   if (!res.ok) return res;
   return { ok: true, ejercicios: ejercicios, rutinas: res.rutinas, id: res.id };
 }
@@ -2431,7 +2431,8 @@ function resumenDelMes(estado, mes, hoy) {
 
 /* ── programas listos («Empezar con un programa», en Rutinas) ─────────────
    Una rutina por día. Ejercicios: código base, o "c:<id>" del catálogo (se agrega como desde el catálogo).
-   Series por ejercicio; el rango de reps es el del ejercicio (base o catálogo; si ya lo tengo, el mío). */
+   Series por ejercicio; el rango de reps es el del ejercicio (base o catálogo; si ya lo tengo, el mío).
+   Tercer elemento opcional "super": se hace seguido del siguiente (superserie). */
 const PROGRAMAS = [
   { id: "full3", nombre: "Cuerpo completo", dias: 3, texto: "Trabajas todo el cuerpo en cada sesión. El mejor para empezar o si tienes poco tiempo.", rutinas: [
     { n: "Cuerpo completo A", e: [["sentadilla", 3], ["banca", 3], ["remo_barra", 3], ["press_hombro", 2], ["curl_femoral", 2], ["crunch_polea", 2]] },
@@ -2450,6 +2451,13 @@ const PROGRAMAS = [
     { n: "Top Master · Pecho, hombro y tríceps", e: [["banca", 3], ["press_hombro", 3], ["aperturas_polea", 3], ["c:fedb-one-arm-incline-lateral-raise", 3], ["ext_polea", 3]] },
     { n: "Top Master · Espalda y bíceps", e: [["jalon", 3], ["c:chest-supported-machine-row", 3], ["c:one-arm-lat-pulldown", 3], ["c:pendlay-row", 3], ["c:cable-curl", 3]] },
     { n: "Top Master · Pierna", e: [["sentadilla", 3], ["c:good-morning", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["talones", 3], ["rumano", 3]] }] },
+  { id: "gym5", nombre: "Gym 5 días", dias: 5, texto: "Cinco días con la pierna dos veces por semana: pecho y hombro, pierna, espalda y bíceps, pierna, y hombro y brazos.", rutinas: [
+    { n: "Día 1 · Pecho y hombro", e: [["banca", 4], ["inclinado_manc", 3], ["militar", 3], ["laterales", 4], ["aperturas_polea", 3], ["ext_polea", 3], ["frances", 3]] },
+    { n: "Día 2 · Pierna: cuádriceps", e: [["sentadilla", 4], ["prensa", 3], ["bulgara", 3], ["ext_cuadriceps", 3], ["c:seated-leg-curl", 3], ["talones", 4]] },
+    { n: "Día 3 · Espalda y bíceps", e: [["dominadas", 4], ["remo_barra", 4], ["remo_manc", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 3]] },
+    { n: "Día 4 · Pierna: femoral y glúteo", e: [["rumano", 4], ["hip_thrust", 4], ["curl_femoral", 3], ["prensa", 3], ["c:hip-abduction", 3], ["talones", 4], ["elev_piernas", 3]] },
+    { n: "Día 5 · Hombro y brazos", e: [["c:incline-bench-press", 3], ["c:chest-supported-machine-row", 3], ["c:cable-lateral-raise", 4], ["c:dumbbell-reverse-fly", 3],
+      ["c:incline-db-curl", 3, "super"], ["ext_cabeza", 3], ["martillo", 3, "super"], ["ext_polea", 3]] }] },
   { id: "ppl6", nombre: "Por grupos musculares · Avanzado", dias: 6, texto: "Los mismos tres días, dos veces por semana. Para quien ya tiene base.", rutinas: [
     { n: "Pecho, hombro y tríceps A", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
     { n: "Espalda y bíceps A", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
@@ -2481,6 +2489,7 @@ function planPrograma(estado, id, ahora) {
   const rutinas = [], creados = [], reactivados = [];
   for (const r of pr.rutinas) {
     const plan = planCompartida(tmp, datosRutinaPrograma(r), "programa");
+    if (plan.items.length === r.e.length) r.e.forEach((it, k) => { if (it[2] === "super" && plan.items[k].ejercicio_id && plan.items[k + 1] && plan.items[k + 1].ejercicio_id) plan.items[k].superserie = true; });
     plan.retirados.forEach((x) => { if (reactivados.indexOf(x) < 0) reactivados.push(x); });
     const res = aplicarCompartida(tmp, plan, { reactivar: true, ahora: ahora || Date.now() });
     if (!res.ok) return null;
@@ -5929,14 +5938,14 @@ function seccionLogros() {
 function hojaProgramas() {
   let h = '<div class="fila entre"><h2 style="font-size:20px;font-weight:700">Empezar con un programa</h2><button class="icono" data-a="cerrarCapa" data-capa="{capa}" aria-label="Cerrar">' + ic("x") + "</button></div>" +
     '<span class="pequeno tenue">Crea una rutina por día con ejercicios de tu lista (y del catálogo si hace falta). Antes de crear ves todo; nada de lo tuyo se reemplaza.</span>';
-  h += L.PROGRAMAS.map((p) => '<button class="opcion" data-a="verPrograma" data-p="' + p.id + '"><span class="txt"><b style="font-size:17px">' + esc(p.nombre) + " · " + p.dias + ' días</b><small class="tenue">' + esc(p.texto) +
+  h += L.PROGRAMAS.map((p) => '<button class="opcion" data-a="verPrograma" data-p="' + p.id + '"><span class="txt"><b style="font-size:17px">' + esc(p.nombre) + (/\bdías\b/.test(p.nombre) ? "" : " · " + p.dias + " días") + '</b><small class="tenue">' + esc(p.texto) +
     "</small><small>" + esc(p.rutinas.map((r) => r.n).join(" · ")) + "</small></span>" + ic("der") + "</button>").join("");
   return h;
 }
 function htmlVistaPrograma(plan) {
   const rango = (r) => (r ? r[0] + (r[1] !== r[0] ? "–" + r[1] : "") + " reps" : "");
   const p = plan.programa;
-  let h = '<p style="margin:0"><b>' + esc(p.nombre) + " · " + p.dias + " días</b> · " + plan.rutinas.length + " rutinas</p>";
+  let h = '<p style="margin:0"><b>' + esc(p.nombre) + (/\bdías\b/.test(p.nombre) ? "" : " · " + p.dias + " días") + "</b> · " + plan.rutinas.length + " rutinas</p>";
   plan.rutinas.forEach((r) => {
     h += '<p class="prog-rut"><b>' + esc(r.nombre) + "</b>" + (r.nombre !== r.nombreOriginal ? '<br><span class="pequeno tenue">Ya tienes «' + esc(r.nombreOriginal) + "»: esta se guarda con otro nombre y la tuya no cambia.</span>" : "") + "</p>";
     h += '<ol class="comp-lista" style="margin-top:4px">' + r.items.map((i) => {
@@ -6957,7 +6966,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "0945a32d5f"; /*VERSION-APP*/
+const VERSION_APP = "9c6d3577a8"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -6992,7 +7001,7 @@ const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", 
   /* importaciones exitosas desde Strong, Hevy y FitNotes; sesiones olvidadas cerradas solas (con series / vacías, descartadas) */
   "is", "ih", "if", "ov", "od"];
 const STATS_IMPORT = { strong: "is", hevy: "ih", fitnotes: "if" };
-const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "man", "comp"];
+const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "gym5", "man", "comp"];
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
     AR: "Buenos_Aires Cordoba Mendoza Catamarca Jujuy Rosario", UY: "Montevideo", PY: "Asuncion",
