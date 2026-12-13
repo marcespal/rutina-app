@@ -2458,6 +2458,12 @@ const PROGRAMAS = [
     { n: "Día 4 · Pierna: femoral y glúteo", e: [["rumano", 4], ["hip_thrust", 4], ["curl_femoral", 3], ["prensa", 3], ["c:hip-abduction", 3], ["talones", 4], ["elev_piernas", 3]] },
     { n: "Día 5 · Hombro y brazos", e: [["c:incline-bench-press", 3], ["c:chest-supported-machine-row", 3], ["c:cable-lateral-raise", 4], ["c:dumbbell-reverse-fly", 3],
       ["c:incline-db-curl", 3, "super"], ["ext_cabeza", 3], ["martillo", 3, "super"], ["ext_polea", 3]] }] },
+  { id: "gymsis5", nombre: "Gymsis 5 días", dias: 5, texto: "Cinco días con el glúteo como protagonista: tres de pierna y glúteo y dos de tren superior. Termina los días de tren superior con 10 minutos de caminadora.", rutinas: [
+    { n: "Día 1 · Glúteo y femoral", e: [["hip_thrust", 4], ["rumano", 3], ["bulgara", 4], ["c:hip-abduction", 4], ["c:cable-kickback", 3]] },
+    { n: "Día 2 · Espalda y bíceps", e: [["jalon", 3], ["c:close-grip-lat-pulldown", 3], ["c:chest-supported-machine-row", 3], ["curl_barra", 3], ["martillo", 3]] },
+    { n: "Día 3 · Cuádriceps y glúteo", e: [["c:db-goblet-squat", 4], ["c:db-sumo-squat", 4], ["zancadas", 4], ["ext_cuadriceps", 4], ["c:hip-abduction", 4]] },
+    { n: "Día 4 · Pecho, hombro y tríceps", e: [["c:machine-shoulder-press", 4], ["banca", 4], ["jalon", 3], ["laterales", 3], ["ext_polea", 3]] },
+    { n: "Día 5 · Pierna completa", e: [["hip_thrust", 4], ["rumano", 3], ["ext_cuadriceps", 4], ["prensa", 4], ["c:smith-machine-squat", 4], ["c:hip-abduction", 4]] }] },
   { id: "ppl6", nombre: "Por grupos musculares · Avanzado", dias: 6, texto: "Los mismos tres días, dos veces por semana. Para quien ya tiene base.", rutinas: [
     { n: "Pecho, hombro y tríceps A", e: [["banca", 4], ["inclinado_manc", 3], ["press_hombro", 3], ["laterales", 3], ["ext_polea", 3], ["ext_cabeza", 2]] },
     { n: "Espalda y bíceps A", e: [["dominadas", 3], ["remo_barra", 3], ["remo_polea", 3], ["face_pull", 3], ["curl_barra", 3], ["martillo", 2]] },
@@ -6966,7 +6972,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "9c6d3577a8"; /*VERSION-APP*/
+const VERSION_APP = "11e80bc357"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7001,7 +7007,7 @@ const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", 
   /* importaciones exitosas desde Strong, Hevy y FitNotes; sesiones olvidadas cerradas solas (con series / vacías, descartadas) */
   "is", "ih", "if", "ov", "od"];
 const STATS_IMPORT = { strong: "is", hevy: "ih", fitnotes: "if" };
-const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "gym5", "man", "comp"];
+const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "gym5", "gymsis5", "man", "comp"];
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
     AR: "Buenos_Aires Cordoba Mendoza Catamarca Jujuy Rosario", UY: "Montevideo", PY: "Asuncion",
