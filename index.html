@@ -6972,7 +6972,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "11e80bc357"; /*VERSION-APP*/
+const VERSION_APP = "648e376a06"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -8142,8 +8142,12 @@ function revisarOlvidada(alArrancar) {
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && estado && !DEMO) revisarOlvidada(); });
 async function arrancar(robar) {
+  /* Abierta desde su ícono (instalada): tiene prioridad sobre una pestaña de Chrome que quedó abierta con Setra. Toma el
+     control sin preguntar (lo mismo que «Usar aquí de todos modos»); la pestaña queda en solo lectura. (2026-12-14) */
+  let instalada = false;
+  try { verInstalada(); instalada = PWA.instalada && !DEMO; } catch (e) {}
   let r;
-  try { r = await P.iniciar({ robar: robar }); }
+  try { r = await P.iniciar({ robar: robar || instalada }); }
   catch (e) { console.error(e); r = { ok: true, estado: "sin-almacenamiento" }; }
   if (r.estado === "otra-pestana") { bloqueo(); quitarArranque(true); return; }
   if (r.recuperado) setTimeout(() => toast("Se recuperó lo último que anotaste antes de cerrar"), 400);
@@ -8470,6 +8474,9 @@ function pantallaYaInstalada(detectada) {
     '<button class="btn prim grande" data-a="yaInstCerrar">Cerrar esta pestaña</button><p class="tenue" id="ya-inst-nota" style="margin:0;text-align:center" hidden></p>' +
     (detectada ? '<button class="btn texto ancho" data-a="yaInstSeguir">Usarla aquí de todos modos</button>' : "") + "</div>");
   try { document.querySelector("#ya-instalada .btn.prim").focus({ preventScroll: true }); } catch (e) {}
+  /* Recién instalada: esta pestaña guarda lo pendiente y suelta el control, para que la app instalada abra directo sin
+     el aviso de «otra pestaña». Ya no escribe nada más (queda tapada, sin salida). (2026-12-14) */
+  if (!detectada) (async () => { try { await P.guardarAhora(); } catch (e) {} try { P.cederTurno(); } catch (e) {} })();
 }
 Object.assign(A, {
   yaInstCerrar() {
