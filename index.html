@@ -6972,7 +6972,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "648e376a06"; /*VERSION-APP*/
+const VERSION_APP = "d43c9b3f6b"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7131,7 +7131,20 @@ function hitosConteo() {
 }
 let hitosTimer = null;
 function contarHitosLuego() { clearTimeout(hitosTimer); hitosTimer = setTimeout(contarUso, 2000); }
+/* 2026-12-14: con Setra abierta en dos ventanas a la vez (p. ej. la pestaña de Chrome y la app instalada), las dos leían
+   «hoy no se ha enviado» y mandaban la misma fila. Ahora el envío pasa por un candado común (Web Locks): mientras una
+   ventana revisa y anota, la otra no entra, y al entrar después ya ve lo anotado. Sin Web Locks se sigue como antes. */
 function contarUso() {
+  try {
+    if (navigator.locks && navigator.locks.request) {
+      navigator.locks.request("rutina-gym-v1:conteo-envio", { ifAvailable: true }, (candado) => { if (candado) contarUsoAhora(); })
+        .catch(() => {});
+      return;
+    }
+  } catch (e) {}
+  contarUsoAhora();
+}
+function contarUsoAhora() {
   try {
     /* Pruebas: en localhost con localStorage rutina-gym-v1:conteo-debug = true; va a una ruta local, nunca a la Hoja real. */
     const depurar = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && avisoLeer("rutina-gym-v1:conteo-debug", false) === true;
