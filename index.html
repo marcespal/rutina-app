@@ -2,6 +2,10 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
+<!-- Seguridad (2026-12-18): qué puede cargar o contactar la página. Pages no deja poner cabeceras, por eso va aquí y
+     antes de cualquier script. connect-src: el contador y las novedades (script.google.com redirige a
+     script.googleusercontent.com). Si se agrega algo que venga de otro sitio, hay que sumarlo aquí. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' https://script.google.com https://script.googleusercontent.com; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0B111D" media="(prefers-color-scheme: dark)">
@@ -1088,46 +1092,65 @@ function migrar(d) {
     id: String(e.id || nuevoId()), base_codigo: e.base_codigo || null,
     ...(!e.base_codigo && esCatalogoId(e.catalogo_id) ? { catalogo_id: e.catalogo_id } : {}),   // solo si viene del catálogo
     ...(e.unidad === "lb" ? { unidad: "lb" } : {}),        // kg = sin la clave: los documentos viejos quedan idénticos
-    nombre: String(e.nombre || "Sin nombre"),
+    nombre: String(e.nombre || "Sin nombre").slice(0, LARGO_NOMBRE),
     grupo: GRUPOS.some((g) => g.valor === e.grupo) ? e.grupo : "pecho",
     secundarios: arr(e.secundarios).filter((g) => GRUPOS.some((x) => x.valor === g) && g !== e.grupo),
     equipo: EQUIPOS.some((q) => q.valor === e.equipo) ? e.equipo : "otro",
     salto: numO(e.salto, 2.5) > 0 ? numO(e.salto, 2.5) : 2.5,
     reps_min: Math.max(1, Math.round(numO(e.reps_min, 8))), reps_max: Math.max(1, Math.round(numO(e.reps_max, 12))),
     series: Math.min(10, Math.max(1, Math.round(numO(e.series, 3)))), descanso_s: Math.min(600, Math.max(15, Math.round(numO(e.descanso_s, 90)))),
-    pasos: arr(e.pasos).map(String), destacado: !!e.destacado, activo: e.activo !== false, tiene_foto: !!e.tiene_foto,
+    pasos: arr(e.pasos).slice(0, 50).map((x) => String(x).slice(0, LARGO_NOTA)), destacado: !!e.destacado, activo: e.activo !== false, tiene_foto: !!e.tiene_foto,
     creado_en: numO(e.creado_en, o.creado_en)
   })).map((e) => { if (e.reps_max < e.reps_min) e.reps_max = e.reps_min; return e; });
   o.rutinas = arr(o.rutinas).filter((r) => r && typeof r === "object").map((r, i) => ({
-    id: String(r.id || nuevoId()), nombre: String(r.nombre || "Rutina"), orden: numO(r.orden, i + 1),
+    id: String(r.id || nuevoId()), nombre: String(r.nombre || "Rutina").slice(0, LARGO_NOMBRE), orden: numO(r.orden, i + 1),
     ejercicios: sinSuperFinal(arr(r.ejercicios).filter((x) => x && x.ejercicio_id).map((x) => ({ ejercicio_id: String(x.ejercicio_id), series: Math.min(10, Math.max(1, Math.round(numO(x.series, 3)))), ...(x.alternativa && x.alternativa !== x.ejercicio_id ? { alternativa: String(x.alternativa) } : {}), ...(x.superserie === true ? { superserie: true } : {}) }))),
     creada_en: numO(r.creada_en, o.creado_en)
   }));
   o.sesiones = arr(o.sesiones).filter((s) => s && typeof s === "object").map(sanearSesion);
   o.peso_corporal = arr(o.peso_corporal).filter((p) => p && typeof p === "object").map((p) => ({
-    id: String(p.id || nuevoId()), fecha: typeof p.fecha === "string" ? p.fecha : "", kg: numO(p.kg, null), nota: p.nota ? String(p.nota) : ""
+    id: String(p.id || nuevoId()), fecha: typeof p.fecha === "string" ? p.fecha : "", kg: numO(p.kg, null), nota: p.nota ? String(p.nota).slice(0, 200) : ""     // 200 = lo que deja escribir la pantalla de peso
   }));
-  o.papelera = arr(o.papelera).filter((x) => x && typeof x === "object");
+  /* Papelera: cada elemento se sanea igual que lo vivo (una sesión o serie de un respaldo ajeno no entra cruda). */
+  o.papelera = arr(o.papelera).map(sanearPapelera).filter(Boolean);
   if (o.vistos != null) o.vistos = sanearVistos(o.vistos);   // solo si existe: los documentos viejos quedan idénticos
   return o;
+}
+const LARGO_NOMBRE = 80, LARGO_NOTA = 2000;      // tope de textos al leer un documento (nombres · notas y pasos)
+/** Elemento de la papelera ({tipo:"sesion", sesion} o {tipo:"serie", fila, …}) saneado; null si no se reconoce. */
+function sanearPapelera(x) {
+  if (!x || typeof x !== "object") return null;
+  const base = { id: String(x.id || nuevoId()), borrada_en: numO(x.borrada_en, 0) };
+  if (x.tipo === "sesion") return x.sesion && typeof x.sesion === "object" ? { tipo: "sesion", ...base, sesion: sanearSesion(x.sesion) } : null;
+  if (x.tipo === "serie") {               // a la papelera solo van series anotadas: sin peso y reps válidos, está dañada
+    const fila = x.fila && typeof x.fila === "object" ? sanearFila(x.fila) : null;
+    return fila && fila.hecha ? { tipo: "serie", ...base, sesion_id: String(x.sesion_id || ""), ejercicio_id: String(x.ejercicio_id || ""),
+      fecha: esFecha(x.fecha) ? x.fecha : "", fila: fila } : null;
+  }
+  return null;
+}
+/** Una serie (fila) con sus límites: la usan las sesiones y la papelera. */
+function sanearFila(f) {
+  const peso = f.peso == null ? null : limitarPeso(f.peso), reps = f.reps == null ? null : limitarReps(f.reps);
+  return {
+    id: String(f.id || nuevoId()), tipo: f.tipo === "calentamiento" ? "calentamiento" : "trabajo",
+    peso: peso, reps: reps,
+    rir: f.rir == null ? null : Math.min(4, Math.max(0, Math.round(numO(f.rir, 0)))),
+    hecha: !!f.hecha && peso != null && reps != null, tocada: !!f.tocada, completada_en: numO(f.completada_en, null),
+    heredada: !f.hecha && !!f.heredada
+  };
 }
 function sanearSesion(s) {
   const ini = numO(s.iniciada_en, null);
   let fecha = typeof s.fecha === "string" ? s.fecha.trim() : "";
   if (!esFecha(fecha) && ini !== null) fecha = fechaDeMs(ini) || fecha;   // reparar con la hora de inicio
   return {
-    id: String(s.id || nuevoId()), fecha: fecha, rutina_id: s.rutina_id || null, rutina_nombre: s.rutina_nombre || null,
-    iniciada_en: ini, terminada_en: numO(s.terminada_en, null), nota: s.nota ? String(s.nota) : "",
+    id: String(s.id || nuevoId()), fecha: fecha, rutina_id: s.rutina_id ? String(s.rutina_id) : null, rutina_nombre: s.rutina_nombre ? String(s.rutina_nombre).slice(0, LARGO_NOMBRE) : null,
+    iniciada_en: ini, terminada_en: numO(s.terminada_en, null), nota: s.nota ? String(s.nota).slice(0, LARGO_NOTA) : "",
     descanso: s.descanso && numO(s.descanso.fin, null) ? { fin: s.descanso.fin, total: numO(s.descanso.total, 90) } : null,
     ejercicios: arr(s.ejercicios).filter((b) => b && b.ejercicio_id).map((b) => ({
       ejercicio_id: String(b.ejercicio_id), series_plan: Math.min(10, Math.max(1, Math.round(numO(b.series_plan, 3)))),
-      filas: arr(b.filas).filter((f) => f && typeof f === "object").map((f) => ({
-        id: String(f.id || nuevoId()), tipo: f.tipo === "calentamiento" ? "calentamiento" : "trabajo",
-        peso: f.peso == null ? null : limitarPeso(f.peso), reps: f.reps == null ? null : limitarReps(f.reps),
-        rir: f.rir == null ? null : Math.min(4, Math.max(0, Math.round(numO(f.rir, 0)))),
-        hecha: !!f.hecha && f.peso != null && f.reps != null, tocada: !!f.tocada, completada_en: numO(f.completada_en, null),
-        heredada: !f.hecha && !!f.heredada
-      })),
+      filas: arr(b.filas).filter((f) => f && typeof f === "object").map(sanearFila),
       ...(b.superserie === true ? { superserie: true } : {})     // unido al siguiente bloque (superserie); en el último se ignora
     }))
   };
@@ -2922,7 +2945,7 @@ const IMPORT_ALIAS_LISTA = [
   ["bicycle-crunch", "Bicycle Crunch|Bicycle Crunches"]
 ];
 const IMPORT_ALIAS = (function () {
-  const o = {};
+  const o = Object.create(null);      // sin prototipo: un ejercicio llamado «constructor» no choca con Object
   IMPORT_ALIAS_LISTA.forEach((x) => x[1].split("|").forEach((n) => { const k = normalImp(n); if (k && !o[k]) o[k] = x[0]; }));
   return o;
 })();
@@ -3027,7 +3050,7 @@ function leerHistorialCsv(texto) {
       if (iFin >= 0) { const x = fechaHoraImp(v(f, iFin)); if (x && x.ms > fh.ms) fin = x.ms; }
       else if (iDur >= 0 && fh.conHora) { const d = duracionImp(v(f, iDur), durSeg); if (d) fin = fh.ms + d; }
       s = { id: "imp-" + fuente + "-" + hashImp(fuente + "|" + claveS), fecha: fechaDeMs(fh.ms), inicio: fh.conHora ? fh.ms : null, fin: fin,
-        titulo: titulo || null, nota: iNota >= 0 ? v(f, iNota).slice(0, 500) : "", ejercicios: [], porClave: {} };
+        titulo: titulo || null, nota: iNota >= 0 ? v(f, iNota).slice(0, 500) : "", ejercicios: [], porClave: Object.create(null) };
       sesiones.set(claveS, s);
     }
     const k = normalImp(nombre) || nombre.toLowerCase();
@@ -3050,12 +3073,12 @@ function planImportar(estado, leido, op) {
   op = op || {};
   const ahora = op.ahora || Date.now();
   const uniDef = op.unidad === "lb" ? "lb" : "kg";
-  const grupos = op.grupos || {};
+  const grupos = op.grupos || {}, grupoDe = (k) => (Object.prototype.hasOwnProperty.call(grupos, k) ? grupos[k] : null);
   const ids = new Set(arr(estado && estado.sesiones).map((s) => s.id));
   const nuevas = [];
   let yaEstaban = 0;
   for (const s of arr(leido && leido.sesiones)) { if (ids.has(s.id)) yaEstaban += 1; else nuevas.push(s); }
-  const todos = arr(estado && estado.ejercicios).slice(), crear = [], nuevos = [], porClave = {}, uniDeId = {};
+  const todos = arr(estado && estado.ejercicios).slice(), crear = [], nuevos = [], porClave = Object.create(null), uniDeId = Object.create(null);
   let conocidos = 0;
   const elegir = (xs) => xs.find((e) => e.activo !== false) || xs[0] || null;
   const porNombre = (n) => { const k = normalNombre(n); return elegir(todos.filter((e) => normalNombre(e.nombre) === k)); };
@@ -3078,7 +3101,7 @@ function planImportar(estado, leido, op) {
       if (!e) {
         conocido = false;
         const g = grupoImp(b.clave, b.categoria);
-        const elegido = GRUPOS.some((x) => x.valor === grupos[b.clave]) ? grupos[b.clave] : (g || GRUPOS[0].valor);
+        const elegido = GRUPOS.some((x) => x.valor === grupoDe(b.clave)) ? grupoDe(b.clave) : (g || GRUPOS[0].valor);
         e = agregar(ejercicioImportado(b.nombre, elegido, equipoImp(b.clave), u, ahora));
         nuevos.push({ clave: b.clave, nombre: b.nombre, grupo: elegido, adivinado: !!g });
       }
@@ -3199,7 +3222,7 @@ return {
   fechaLocal, fechaDeMs, partesFecha, esFecha, sumarDias, difDias, diaIso, lunesDe, fechaLarga, fechaCorta, mayuscula, hace, mesSumar,
   leerNumero, limitarPeso, limitarReps, pasoPeso, pasoReps, kg, miles, unoRM, esEfectiva, r2,
   LB, unidadDe, aUnidad, deUnidad, pesoEn, saltoEn, leerPesoEn, pasoPesoEn,
-  sembrar, documentoNuevo, validarDocumento, migrar, sanearAjustes, ajustesDe, sanearDiscos, discosDe, discosPorLado, DISCOS_PERMITIDOS, BARRAS_PERMITIDAS, DISCOS_OMISION, estaVacio, resumenDoc, firma,
+  sembrar, documentoNuevo, validarDocumento, migrar, sanearPapelera, sanearAjustes, ajustesDe, sanearDiscos, discosDe, discosPorLado, DISCOS_PERMITIDOS, BARRAS_PERMITIDAS, DISCOS_OMISION, estaVacio, resumenDoc, firma,
   ejercicioPorId, sesionPorId, sesionesValidas, esAnterior, ordenSesion, seriesDe, tieneTrabajo, sesionEnCurso, refHoy,
   ultimaVez, ultimaConTrabajo, sugerencia, nuevaFila, heredarAbajo, filasIniciales, bloqueSesion,
   rutinasOrdenadas, rutinaQueToca, guardarRutina, empezarSesion, sesionParaRepetir,
@@ -3263,7 +3286,7 @@ function crearPersistencia(cfg) {
   }, cfg || {});
   const K = "estado";
   const MS_DIA = 86400000;
-  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
   let sucio = false, activo = false, perdioTurno = false, almacenamientoOk = true;
   let ilegible = null;                  // { crudo, motivo }
@@ -3594,6 +3617,11 @@ function crearPersistencia(cfg) {
      es el mismo documento. */
   async function importar(file) {
     if (perdioTurno) return { ok: false, motivo: "solo-lectura" };
+    if (file.size > 60 * 1024 * 1024) {          // un respaldo real (con fotos) pesa mucho menos: no se intenta leer
+      anotar("restaurar: archivo demasiado grande (" + Math.round(file.size / 1048576) + " MB)");
+      C.aviso("No se restauró el respaldo", "<b>" + esc(file.name) + "</b> pesa " + Math.round(file.size / 1048576) + " MB y el máximo es 60 MB. ¿Seguro que es un respaldo de Setra? No se cambió nada.");
+      return { ok: false, motivo: "grande" };
+    }
     let d = null, motivo = "";
     try {
       d = parsear(await file.text());
@@ -3778,9 +3806,11 @@ function blobADataUrl(blob) {
 function dataUrlABlob(u) {
   const m = /^data:([^;,]+)?(;base64)?,(.*)$/.exec(String(u || ""));
   if (!m || !m[2]) return null;
+  const tipo = (m[1] || "image/jpeg").toLowerCase();
+  if (["image/jpeg", "image/png", "image/webp"].indexOf(tipo) < 0) return null;   // solo fotos: nada de SVG ni HTML
   const bin = atob(m[3]), b = new Uint8Array(bin.length);
   for (let i = 0; i < bin.length; i++) b[i] = bin.charCodeAt(i);
-  return new Blob([b], { type: m[1] || "image/jpeg" });
+  return new Blob([b], { type: tipo });
 }
 
 /* ═════════════════════════════════════════════════════════════════════════
@@ -3799,7 +3829,7 @@ const ui = {
 };
 const MS_DIA = 86400000;
 const hoy = () => L.fechaLocal();
-const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const $ = (s) => document.querySelector(s);
 
 /* ── íconos ── */
@@ -4552,8 +4582,8 @@ function filaSerie(s, b, i, e, f, j, n, pc) {
   const vaciaP = f.peso == null, vaciaR = f.reps == null, vacia = vaciaP || vaciaR;
   const fantasma = !f.hecha && !f.tocada;
   const U = L.unidadDe(e), nomU = U === "lb" ? "libras" : "kilos";
-  const datos = ' data-i="' + i + '" data-f="' + esc(f.id) + '"';
-  const salto = L.kg(L.saltoEn(e)) + " " + nomU;
+  const datos = ' data-i="' + esc(i) + '" data-f="' + esc(f.id) + '"';
+  const salto = esc(L.kg(L.saltoEn(e))) + " " + nomU;
   /* Un campo con − / + a los lados; el número se toca para escribirlo (el editor de antes, ahora en la misma fila). */
   const campo = (c) => {
     const esPeso = c === "peso", vac = esPeso ? vaciaP : vaciaR;
@@ -4562,18 +4592,18 @@ function filaSerie(s, b, i, e, f, j, n, pc) {
       '<button class="pm"' + datos + ' data-a="paso" data-campo="' + c + '" data-d="-1" aria-label="Restar ' + (esPeso ? salto : "1 repetición") + '">' + ic("minus", 16, 2.4) + "</button>";
     if (ed === c) {
       const val = esPeso ? (f.peso == null ? "" : L.pesoEn(f.peso, U)) : (f.reps == null ? "" : String(f.reps));
-      m += '<input class="num" inputmode="' + (esPeso ? "decimal" : "numeric") + '" enterkeyhint="done" autocomplete="off" data-c="valor"' + datos + ' data-campo="' + c + '" value="' + esc(val) + '"' + (ui.edicion.enfocar ? " data-enfocar" : "") + ' placeholder="' + (esPeso ? U : "reps") +
+      m += '<input class="num" inputmode="' + (esPeso ? "decimal" : "numeric") + '" enterkeyhint="done" autocomplete="off" data-c="valor"' + datos + ' data-campo="' + c + '" value="' + esc(val) + '"' + (ui.edicion.enfocar ? " data-enfocar" : "") + ' placeholder="' + (esPeso ? esc(U) : "reps") +
         '" aria-label="' + (esPeso ? (pc ? "Lastre en " : "Peso en ") + nomU + " · salto " + salto : "Repeticiones") + '">';
     } else {
-      m += '<button class="v num"' + datos + ' data-a="editar" data-campo="' + c + '" aria-label="' + (esPeso ? "Peso " + esc(txt === "—" ? "sin anotar" : txt + " " + U) : "Repeticiones " + (vaciaR ? "sin anotar" : f.reps)) + '. Tocar para escribir">' + esc(txt) + "</button>";
+      m += '<button class="v num"' + datos + ' data-a="editar" data-campo="' + c + '" aria-label="' + (esPeso ? "Peso " + esc(txt === "—" ? "sin anotar" : txt + " " + U) : "Repeticiones " + (vaciaR ? "sin anotar" : esc(f.reps))) + '. Tocar para escribir">' + esc(txt) + "</button>";
     }
     return m + '<button class="pm"' + datos + ' data-a="paso" data-campo="' + c + '" data-d="1" aria-label="Sumar ' + (esPeso ? salto : "1 repetición") + '">' + ic("plus", 16, 2.4) + "</button></div>";
   };
-  let h = '<div class="serie ' + (cal ? "cal" : "") + (f.hecha ? " hecha" : "") + '"><div class="r"><button class="n"' + datos + ' data-a="menuSerie" data-lp="tipoFila" data-n="' + n + '" aria-haspopup="dialog" aria-label="' + (cal ? "Calentamiento" : "Serie " + n) +
-    '. Opciones; mantener presionado para ' + (cal ? "contarla como serie de trabajo" : "marcarla como calentamiento") + '"><span>' + (cal ? "C" : n) + "</span></button>" + campo("peso") + campo("reps") +
-    '<button class="rir ' + (f.rir != null ? "con" : "") + '"' + datos + ' data-a="rirAbrir" aria-expanded="' + (ui.rirFila === f.id) + '" aria-label="' + (cal ? "Calentamiento, sin RIR" : f.rir == null ? "RIR sin anotar. Tocar para anotar repeticiones en recámara" : "RIR " + (f.rir >= 4 ? "4 o más" : f.rir) + ". Tocar para cambiar") + '"' + (cal ? " disabled" : "") + ">" + (cal || f.rir == null ? "—" : f.rir >= 4 ? "4+" : f.rir) + "</button>";
+  let h = '<div class="serie ' + (cal ? "cal" : "") + (f.hecha ? " hecha" : "") + '"><div class="r"><button class="n"' + datos + ' data-a="menuSerie" data-lp="tipoFila" data-n="' + esc(n) + '" aria-haspopup="dialog" aria-label="' + (cal ? "Calentamiento" : "Serie " + esc(n)) +
+    '. Opciones; mantener presionado para ' + (cal ? "contarla como serie de trabajo" : "marcarla como calentamiento") + '"><span>' + (cal ? "C" : esc(n)) + "</span></button>" + campo("peso") + campo("reps") +
+    '<button class="rir ' + (f.rir != null ? "con" : "") + '"' + datos + ' data-a="rirAbrir" aria-expanded="' + (ui.rirFila === f.id) + '" aria-label="' + (cal ? "Calentamiento, sin RIR" : f.rir == null ? "RIR sin anotar. Tocar para anotar repeticiones en recámara" : "RIR " + (f.rir >= 4 ? "4 o más" : esc(f.rir)) + ". Tocar para cambiar") + '"' + (cal ? " disabled" : "") + ">" + (cal || f.rir == null ? "—" : f.rir >= 4 ? "4+" : esc(f.rir)) + "</button>";
   h += '<button class="ok ' + (vacia ? "vacio" : "") + '"' + datos + ' data-a="ok" aria-pressed="' + (f.hecha ? "true" : "false") + '" aria-label="' +
-    (f.hecha ? "Serie confirmada. Tocar para deshacer" : vacia ? "Anota peso y reps para confirmar" : "Confirmar serie: " + (pc && !f.peso ? "peso corporal" : L.pesoEn(f.peso, U) + " " + nomU) + " por " + f.reps) + '">' + ic("check", 24, 2.6) + "</button></div>";
+    (f.hecha ? "Serie confirmada. Tocar para deshacer" : vacia ? "Anota peso y reps para confirmar" : "Confirmar serie: " + (pc && !f.peso ? "peso corporal" : esc(L.pesoEn(f.peso, U)) + " " + nomU) + " por " + esc(f.reps)) + '">' + ic("check", 24, 2.6) + "</button></div>";
   if (ed || ui.rirFila === f.id) {
     h += '<div class="rir-chips">';
     if (!cal) h += '<span class="mini tenue">¿Cuántas te quedaban en recámara? Opcional</span><div class="g" role="group" aria-label="Repeticiones en recámara">' + [0, 1, 2, 3, 4].map((v) => '<button' + datos + ' data-a="rir" data-v="' + v + '" aria-pressed="' + (f.rir === v) + '">' + (v === 4 ? "4+" : v) + "</button>").join("") + "</div>";
@@ -6141,7 +6171,7 @@ function vAjustes() {
   let h = '<main class="vista"><header class="cab"><div class="t">' + tituloCab("Ajustes") + '</div>' + pildora() + "</header>";
   const pf = estado.perfil || {};
   h += '<section class="tarjeta col"><h2>Perfil</h2><label class="campo">Nombre<input class="entrada" id="perfil-nombre" maxlength="40" autocapitalize="words" value="' + esc(pf.nombre || "") + '"></label><button class="btn ancho" data-a="guardarNombre">Guardar nombre</button>' +
-    '<div class="campo"><span>Figura del mapa muscular <span class="ayuda">· opcional</span></span><div class="fila" style="gap:8px;flex-wrap:wrap"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button><button class="chip" data-a="figura" data-f="" aria-pressed="' + !pf.figura + '">Sin elegir</button></div><span class="mini tenue">También la usamos, sin tu nombre, para estadísticas anónimas de la app.</span></div>' +
+    '<div class="campo"><span>Figura del mapa muscular <span class="ayuda">· opcional</span></span><div class="fila" style="gap:8px;flex-wrap:wrap"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button><button class="chip" data-a="figura" data-f="" aria-pressed="' + !pf.figura + '">Sin elegir</button></div><span class="mini tenue">También la usamos, sin tu nombre, para las estadísticas de uso (se pueden apagar en Ajustes).</span></div>' +
     '<div class="campo"><span>Objetivo de peso <span class="ayuda">· opcional; solo lo usa tu Recap del año</span></span><div class="chips envolver">' +
     [["bajar", "Bajar"], ["mantener", "Mantener"], ["ganar", "Ganar"], ["", "Sin objetivo"]].map((o) => '<button class="chip" data-a="objetivo" data-o="' + o[0] + '" aria-pressed="' + ((pf.objetivo || "") === o[0]) + '">' + o[1] + "</button>").join("") + "</div></div>" +
     '<span class="mini tenue">Se usa en el saludo y en el nombre sugerido del respaldo (' + esc(L.nombreArchivo(estado, false)) + ').' + (pf.peso_inicial ? " Peso inicial: " + L.kg(pf.peso_inicial) + " kg" + (pf.fecha_inicio ? " (" + L.fechaCorta(pf.fecha_inicio) + ")" : "") + "; se corrige en Peso." : "") + "</span></section>";
@@ -6183,11 +6213,16 @@ function vAjustes() {
     return '<div class="it"><span class="txt"><b>' + esc(t) + "</b><span>" + esc(d) + '</span></span><button class="btn" data-a="restaurar" data-id="' + esc(x.id) + '">Restaurar</button></div>';
   }).join("") + '</div><button class="btn peligro ancho" data-a="vaciarPapelera">Vaciar papelera</button>' : '<span class="pequeno tenue">Vacía. Las series y sesiones borradas quedan aquí hasta que la vacíes.</span>') + "</section>";
   h += '<section class="tarjeta col"><h2>Lista base</h2><span class="pequeno tenue">Agrega los ejercicios base que falten (por nombre), sin tocar los tuyos.</span><button class="btn ancho" data-a="sembrar">Cargar los que falten</button></section>';
+  if (!DEMO) {
+    const statsOn = !statsApagadas();
+    h += '<section class="tarjeta col"><h2>Privacidad</h2><div class="campo"><span>Enviar estadísticas de uso <span class="ayuda">· Datos de uso con un código al azar, sin tu nombre ni ubicación (el país sale de la zona horaria): versión, funciones que usas, la figura que elegiste y un resumen de cómo entrenas (días, horario, grupos y ejercicios más usados). Nunca tus kilos, notas ni fotos.</span></span>' +
+      '<button class="chip" role="switch" data-a="estadisticasUso" aria-checked="' + statsOn + '" style="align-self:flex-start">' + (statsOn ? "Encendido" : "Apagado") + "</button></div></section>";
+  }
   h += '<section class="tarjeta col" style="gap:6px"><h2>Créditos</h2><span class="pequeno">Ilustraciones y datos de ejercicios: Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>.</span>' +
     '<span class="pequeno">Imágenes y animaciones 3D de algunos ejercicios: modelo de Setra derivado de <a href="https://github.com/Z-Anatomy" target="_blank" rel="noopener nofollow">Z-Anatomy</a> (BodyParts3D, DBCLS) · <a href="https://creativecommons.org/licenses/by-sa/4.0/deed.es" target="_blank" rel="noopener nofollow">CC BY-SA 4.0</a>.</span>' +
     '<span class="pequeno">Figuras del mapa muscular: <a href="https://github.com/HichamELBSI/react-native-body-highlighter" target="_blank" rel="noopener">react-native-body-highlighter</a> · MIT · © 2022 ELABBASSI Hicham.</span>' +
     '<span class="pequeno">Lector de códigos QR (iPhone): <a href="https://github.com/cozmo/jsQR" target="_blank" rel="noopener nofollow">jsQR</a> 1.4.0 · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noopener nofollow">Apache-2.0</a> · © Cosmo Wolfe.</span></section>';
-  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><a class="btn" href="https://www.instagram.com/setraapp/" target="_blank" rel="noopener" style="min-height:44px;margin:0 0 8px">📷 Síguenos en Instagram · @setraapp</a><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Tus entrenamientos y tu peso solo se guardan en tu teléfono. Setra envía estadísticas anónimas de uso para mejorar.</span><a href='" + URL_INSTALAR + "privacidad.html' target='_blank' rel='noopener' style='display:inline-flex;align-items:center;min-height:44px;color:inherit'>Privacidad</a><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
+  h += '<section class="col mini tenue" style="text-align:center;gap:2px;align-items:center"><div style="margin:4px 0 10px">' + logoSetra(64) + '</div><a class="btn" href="https://www.instagram.com/setraapp/" target="_blank" rel="noopener" style="min-height:44px;margin:0 0 8px">📷 Síguenos en Instagram · @setraapp</a><span>Setra · esquema v' + L.VERSION_ESQUEMA + " · funciona sin internet</span><span>Tus entrenamientos y tu peso solo se guardan en tu teléfono." + (statsApagadas() ? " No se envían estadísticas de uso." : " Setra envía estadísticas de uso sin tu nombre para mejorar (se apagan arriba, en Privacidad).") + "</span><a href='" + URL_INSTALAR + "privacidad.html' target='_blank' rel='noopener' style='display:inline-flex;align-items:center;min-height:44px;color:inherit'>Privacidad</a><span>© 2026 Marcelo Espinosa · Todos los derechos reservados</span>" +
     '<button class="btn texto recap-enlace" data-a="abrirRecap">Setra Recap (beta)</button></section></main>';
   return h;
 }
@@ -6747,6 +6782,11 @@ const A = {
     if (!nuevo.length) { toast("Deja al menos un día habitual"); return; }
     cambiar((e) => { e.ajustes = L.sanearAjustes(Object.assign({}, aj, { dias_habituales: nuevo })); });
   },
+  estadisticasUso() {
+    if (statsApagadas()) { try { localStorage.removeItem(STATS_APAGADAS_CLAVE); } catch (e) {} toast("Estadísticas de uso encendidas. Gracias por ayudar a mejorar Setra"); }
+    else { try { localStorage.setItem(STATS_APAGADAS_CLAVE, "true"); } catch (e) {} toast("Estadísticas de uso apagadas"); }
+    render();
+  },
   parpadeoDescanso() {
     const aj = L.ajustesDe(estado);
     cambiar((e) => { const o = Object.assign({}, aj); if (aj.parpadeo_descanso === true) delete o.parpadeo_descanso; else o.parpadeo_descanso = true; e.ajustes = L.sanearAjustes(o); });
@@ -6757,7 +6797,9 @@ const A = {
     cambiar((e) => { const o = Object.assign({}, aj); o[k] = Math.round((aj[k] + d * paso) * 100) / 100; e.ajustes = L.sanearAjustes(o); });
   },
   async restaurar(el) {
-    const it = estado.papelera.find((x) => x.id === el.dataset.id); if (!it) return;
+    const crudo = estado.papelera.find((x) => x.id === el.dataset.id); if (!crudo) return;
+    const it = L.sanearPapelera(crudo);          // se vuelve a sanear al sacarlo de la papelera (defensa extra)
+    if (!it) { aviso("No se pudo restaurar", "Este elemento de la papelera está dañado. Puedes vaciar la papelera para quitarlo."); return; }
     if (it.tipo === "sesion") {
       if (L.sesionPorId(estado, it.sesion.id)) { toast("Esa sesión ya está en la lista"); cambiar((d) => { d.papelera = d.papelera.filter((x) => x.id !== it.id); }); return; }
       cambiar((d) => { d.sesiones.push(it.sesion); d.papelera = d.papelera.filter((x) => x.id !== it.id); }); toast("Sesión restaurada"); return;
@@ -6786,7 +6828,7 @@ function vBienvenida() {
   if (paso === 1) {
     h += '<div style="padding:6px 0 2px">' + logoSetra(104) + '</div><div class="col" style="gap:4px"><h1 style="margin:0;font-size:28px">¡Hola! Esto es Setra</h1><span class="tenue">Tu registro de gimnasio, sin internet. ' + (DEMO ? "Ya vienen 32 ejercicios comunes." : "Ya vienen más de 160 ejercicios con imagen, también para entrenar en casa.") + '</span></div>' +
       '<label class="campo" style="font-size:15px">¿Cómo te llamas?<input class="entrada" ' + grande + ' id="bv-nombre" maxlength="40" autocapitalize="words" autocomplete="given-name" enterkeyhint="next" data-enter="bvNombre" data-enfocar value="' + esc(pf.nombre) + '"></label>' +
-      '<div class="campo" style="font-size:15px"><span>Figura para tu mapa muscular <span class="tenue">(opcional)</span></span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div><span class="mini tenue">También la usamos, sin tu nombre, para estadísticas anónimas de la app.</span></div>' +
+      '<div class="campo" style="font-size:15px"><span>Figura para tu mapa muscular <span class="tenue">(opcional)</span></span><div class="fila" style="gap:8px"><button class="chip" data-a="figura" data-f="hombre" aria-pressed="' + (pf.figura === "hombre") + '">Hombre</button><button class="chip" data-a="figura" data-f="mujer" aria-pressed="' + (pf.figura === "mujer") + '">Mujer</button></div><span class="mini tenue">También la usamos, sin tu nombre, para las estadísticas de uso (se pueden apagar en Ajustes).</span></div>' +
       '<p class="error" id="bv-error" role="alert"></p><button class="btn prim grande" data-a="bvNombre">Siguiente</button>' +
       '<div class="col" style="gap:8px;margin-top:8px;padding-top:14px;border-top:1px solid var(--line)"><span class="pequeno tenue">¿Ya usabas Setra en otro teléfono o abierta desde Archivos? Trae tus datos con tu respaldo o tu archivo .json:</span>' +
       '<label class="btn ancho">' + ic("archivo", 18) + ' Restaurar un respaldo<input type="file" accept=".json,application/json" class="oculto" data-c="importar"></label>' +
@@ -7044,7 +7086,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "db56282c96"; /*VERSION-APP*/
+const VERSION_APP = "e812c23a16"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7072,6 +7114,10 @@ const DEP_GUIA = (() => {
    desde el último envío en localStorage rutina-gym-v1:stats ({inst, o, c:{…}, ep}); se descuenta lo enviado solo cuando el
    GET salió (mejor esfuerzo). Parámetros documentados en apps-script/contador.gs. País: solo por la zona horaria del teléfono. */
 const STATS_CLAVE = "rutina-gym-v1:stats";
+/* Ajustes → «Enviar estadísticas de uso». true = apagado: no se envía el conteo diario ni los eventos de las novedades,
+   ni se suman contadores nuevos. Apagarlo no manda un último envío. Sin la clave (lo normal) = encendido. */
+const STATS_APAGADAS_CLAVE = "rutina-gym-v1:stats-off";
+function statsApagadas() { try { return JSON.parse(localStorage.getItem("rutina-gym-v1:stats-off")) === true; } catch (e) { return false; } }
 const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", "vr", "cb", "er", "se", "sg", "ei", "ia",
   /* 2026-12-10 · uso de funciones: superserie nueva en una rutina, «¿Ocupado? Usar X», calculadora de discos, ficha con
      animación 3D, mostrar QR, QR escaneado con éxito, «Mes» en Progreso */
@@ -7109,7 +7155,7 @@ function statsLeer() {
 function statsGuardar(o) { try { localStorage.setItem(STATS_CLAVE, JSON.stringify(o)); } catch (e) {} }
 function statSumar(k) {
   try {
-    if (DEMO || STATS_CONT.indexOf(k) < 0) return;
+    if (DEMO || STATS_CONT.indexOf(k) < 0 || statsApagadas()) return;
     const o = statsLeer();
     o.c[k] = Math.min(9999, (+o.c[k] || 0) + 1);
     if (k === "er") o.ep = typeof ui === "object" && /^[a-zA-Z]{1,12}$/.test(ui.vista || "") ? ui.vista : "otra";
@@ -7119,7 +7165,7 @@ function statSumar(k) {
 /** Origen de la PRIMERA rutina (solo si antes no había ninguna y aún no se anotó). */
 function statOrigen(origen, habia) {
   try {
-    if (DEMO || habia > 0 || STATS_ORIGENES.indexOf(origen) < 0) return;
+    if (DEMO || habia > 0 || STATS_ORIGENES.indexOf(origen) < 0 || statsApagadas()) return;
     const o = statsLeer(); if (o.o) return;
     o.o = origen; statsGuardar(o);
   } catch (e) {}
@@ -7174,7 +7220,7 @@ function statsParams() {
 /** Solo el NOMBRE del error (TypeError, NotAllowedError…) para el conteo diario; nunca el mensaje ni nada guardado en el teléfono. */
 function errorRegistrar(ev, rechazo) {
   try {
-    if (DEMO) return;
+    if (DEMO || statsApagadas()) return;
     const x = rechazo ? ev && ev.reason : ev && ev.error;
     let nombre = x && typeof x === "object" && typeof x.name === "string" ? x.name : "";
     if (!/^[A-Za-z]{1,30}$/.test(nombre)) nombre = rechazo ? "Rechazo" : "Error";
@@ -7220,7 +7266,7 @@ function contarUsoAhora() {
   try {
     /* Pruebas: en localhost con localStorage rutina-gym-v1:conteo-debug = true; va a una ruta local, nunca a la Hoja real. */
     const depurar = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && avisoLeer("rutina-gym-v1:conteo-debug", false) === true;
-    if (!PWA.servida || DEMO || (location.hostname !== "marcespal.github.io" && !depurar) || conteoEnCurso) return;
+    if (!PWA.servida || DEMO || (location.hostname !== "marcespal.github.io" && !depurar) || conteoEnCurso || statsApagadas()) return;
     if (typeof fetch !== "function" || navigator.onLine === false) return;
     const dia = L.fechaLocal();
     let prev = {};
@@ -7299,7 +7345,7 @@ function avisoIdInstalacion() {
 }
 function avisoEvento(evento, aviso) {
   try {
-    if (!PWA.servida || DEMO || typeof fetch !== "function") return;
+    if (!PWA.servida || DEMO || typeof fetch !== "function" || statsApagadas()) return;    // apagadas: tampoco «visto»/«clic»
     if (location.hostname !== "marcespal.github.io" && avisoLeer("rutina-gym-v1:aviso-debug", false) !== true) return;
     const clave = evento + ":" + aviso;
     const hechos = avisoLeer(AVISO_EVENTOS, []);
@@ -8165,7 +8211,7 @@ CAMBIOS.importarCsv = async (el) => {
   try { texto = await f.text(); } catch (e) { aviso("No se pudo abrir", "No se pudo leer el archivo. Prueba elegirlo otra vez."); return; }
   const r = L.leerHistorialCsv(texto);
   if (!r.ok) { aviso("No se pudo traer el historial", esc(r.mensaje)); return; }
-  importacion = { leido: r, unidad: "kg", grupos: {}, capa: null };
+  importacion = { leido: r, unidad: "kg", grupos: Object.create(null), capa: null };
   const im = importacion;
   im.capa = abrirCapa("dialogo", htmlImportar(), () => { if (importacion === im) importacion = null; }, "pie-fijo");
 };
