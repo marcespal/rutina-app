@@ -29,7 +29,11 @@
 /* Solo servida por http(s) (GitHub Pages, localhost): manifest e íconos para instalarla.
    Abierta desde Archivos (content://, file://) o dentro de una demo (about:srcdoc) no se agrega nada. */
 if (/^https?:$/.test(location.protocol)) {
-  for (const [rel, href, extra] of [["manifest", "manifest.webmanifest"], ["icon", "icono.svg", "image/svg+xml"], ["apple-touch-icon", "icono-apple.png"]]) {
+  /* iPhone: la app instalada no comparte datos con Safari. Si llegó con ?de=<red>, el manifest de esa red abre «./?de=<red>»
+     y así el origen no se pierde al instalar (lo arma armar-pages.py; id y scope son los mismos). */
+  const deEnlace = (/[?&]de=(instagram|tiktok|whatsapp|entrenador)(?:&|$)/.exec(location.search) || [])[1];
+  const deIos = deEnlace && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+  for (const [rel, href, extra] of [["manifest", deIos ? "manifest-" + deEnlace + ".webmanifest" : "manifest.webmanifest"], ["icon", "icono.svg", "image/svg+xml"], ["apple-touch-icon", "icono-apple.png"]]) {
     const l = document.createElement("link"); l.rel = rel; l.href = href; if (extra) l.type = extra; document.head.appendChild(l);
   }
 }
@@ -6283,7 +6287,7 @@ function vAjustes() {
   h += '<section class="tarjeta col"><h2>Lista base</h2><span class="pequeno tenue">Agrega los ejercicios base que falten (por nombre), sin tocar los tuyos.</span><button class="btn ancho" data-a="sembrar">Cargar los que falten</button></section>';
   if (!DEMO) {
     const statsOn = !statsApagadas();
-    h += '<section class="tarjeta col"><h2>Privacidad</h2><div class="campo"><span>Enviar estadísticas de uso <span class="ayuda">· Datos de uso con un código al azar, sin tu nombre ni ubicación (el país sale de la zona horaria): versión, funciones que usas, la figura que elegiste y un resumen de cómo entrenas (días, horario, grupos y ejercicios más usados). Nunca tus kilos, notas ni fotos.</span></span>' +
+    h += '<section class="tarjeta col"><h2>Privacidad</h2><div class="campo"><span>Enviar estadísticas de uso <span class="ayuda">· Datos de uso con un código al azar, sin tu nombre ni ubicación (el país sale de la zona horaria): versión, funciones que usas, la figura que elegiste, si llegaste desde un enlace de Instagram, TikTok, WhatsApp o de un entrenador, y un resumen de cómo entrenas (días, horario, grupos y ejercicios más usados). Nunca tus kilos, notas ni fotos.</span></span>' +
       '<button class="chip" role="switch" data-a="estadisticasUso" aria-checked="' + statsOn + '" style="align-self:flex-start">' + (statsOn ? "Encendido" : "Apagado") + "</button></div></section>";
   }
   h += '<section class="tarjeta col" style="gap:6px"><h2>Créditos</h2><span class="pequeno">Datos del catálogo (músculos y equipo): Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>.</span>' +
@@ -7154,7 +7158,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "f8ce810a27"; /*VERSION-APP*/
+const VERSION_APP = "e8deae5fae"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7194,6 +7198,28 @@ const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", 
   "is", "ih", "if", "ov", "od"];
 const STATS_IMPORT = { strong: "is", hevy: "ih", fitnotes: "if" };
 const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "gym5", "gymsis5", "man", "comp"];
+/* De qué enlace llegó la persona (?de=instagram|tiktok|whatsapp|entrenador): solo esa palabra, la primera que trajo, y solo si
+   aún no usaba Setra (bienvenida sin terminar). Viaja como «de» en el conteo diario. */
+const STATS_ENLACES = ["instagram", "tiktok", "whatsapp", "entrenador"];
+function enlaceDeUrl() {
+  try { const v = new URLSearchParams(location.search).get("de"); return STATS_ENLACES.indexOf(v) >= 0 ? v : ""; } catch (e) { return ""; }
+}
+function statEnlace() {
+  try {
+    const v = enlaceDeUrl();
+    if (!v || DEMO || statsApagadas()) return;
+    const o = statsLeer(); if (o.de) return;
+    let prev = null;
+    try { prev = JSON.parse(localStorage.getItem("rutina-gym-v1:conteo") || "{}"); } catch (e) { prev = null; }
+    if (prev && prev.dia && String(prev.h || "1").charAt(0) === "1") return;      // ya usaba Setra: no llegó por este enlace
+    o.de = v; statsGuardar(o);
+  } catch (e) {}
+}
+/** El enlace de Setra conservando el origen, para «Abrir en Chrome» y «Copiar enlace» (el navegador de Instagram no comparte datos con Chrome). */
+function urlInstalar() {
+  const v = enlaceDeUrl();
+  return URL_INSTALAR + (v ? "?de=" + v : "");
+}
 const ZONAS_PAIS = (() => {
   const z = { EC: "Guayaquil Pacific/Galapagos", CO: "Bogota", PE: "Lima", VE: "Caracas", BO: "La_Paz", CL: "Santiago Punta_Arenas Pacific/Easter",
     AR: "Buenos_Aires Cordoba Mendoza Catamarca Jujuy Rosario", UY: "Montevideo", PY: "Asuncion",
@@ -7261,6 +7287,7 @@ function statsParams() {
   p.b = estado && estado.perfil && estado.perfil.bienvenida_hecha ? 1 : 0;
   p.ru = STATS_ORIGENES.indexOf(o.o) >= 0 ? o.o : nr ? "desc" : "no";
   p.ps = tot ? 1 : 0;
+  if (STATS_ENLACES.indexOf(o.de) >= 0) p.de = o.de;
   if (tot) p.dp = lim(L.difDias(o.inst, fechas[0]), 0, 3650);
   const desde7 = L.sumarDias(hoyF, -6);
   p.s7 = Math.min(99, fechas.filter((f) => f >= desde7 && f <= hoyF).length);
@@ -7313,7 +7340,7 @@ function hitosConteo() {
   const ru = STATS_ORIGENES.indexOf(o.o) >= 0 || (estado && Array.isArray(estado.rutinas) && estado.rutinas.length) ? 1 : 0;
   const ps = estado && Array.isArray(estado.sesiones) && estado.sesiones.some((x) => x && x.terminada_en != null) ? 1 : 0;
   const tu = o.tu === 1 || o.tu === 2 ? o.tu : 0;
-  return "" + b + ru + ps + tu;
+  return "" + b + ru + ps + tu + (STATS_ENLACES.indexOf(o.de) >= 0 ? o.de : "");
 }
 let hitosTimer = null;
 function contarHitosLuego() { clearTimeout(hitosTimer); hitosTimer = setTimeout(contarUso, 2000); }
@@ -7376,6 +7403,7 @@ function contarUsoAhora() {
   } catch (e) { conteoEnCurso = false; }
 }
 if (PWA.servida) {
+  statEnlace();
   setTimeout(contarUso, 3000);
   window.addEventListener("online", contarUso);
   document.addEventListener("visibilitychange", () => { contarUso(); });    // también al salir: no se pierde un hito si la cierra
@@ -8471,7 +8499,7 @@ function guiaHtml() {
     ];
     pos = "arriba-der"; flecha = flechaGuia(pos, c.so === "android" ? "Abrir en Chrome" : "Abrir en Safari");
     prim = c.so === "android"
-      ? '<a class="btn prim grande" href="intent://' + URL_INSTALAR.replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>'
+      ? '<a class="btn prim grande" href="intent://' + urlInstalar().replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>'
       : '<button class="btn prim grande" data-a="guiaCopiar">Copiar enlace</button>';
   } else if (c.tipo === "android") {
     const sam = c.nav === "samsung";
@@ -8489,7 +8517,7 @@ function guiaHtml() {
         sam ? "Elige <b>«Agregar página a»</b> → <b>«Pantalla de inicio»</b>." : "Elige <b>«Instalar app»</b> o <b>«Agregar a la pantalla principal»</b>.",
         "Confirma y abre Setra desde su ícono en la pantalla de inicio." + '<span class="mini">¿Ya la instalaste antes? Ábrela desde su ícono; no hace falta instalarla otra vez.</span>'];
       pos = sam ? "abajo-der" : "arriba-der"; flecha = flechaGuia(pos, sam ? "Menú ≡" : "Menú ⋮");
-      prim = '<a class="btn prim grande" href="intent://' + URL_INSTALAR.replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>' +
+      prim = '<a class="btn prim grande" href="intent://' + urlInstalar().replace(/^https:\/\//, "") + '#Intent;scheme=https;package=com.android.chrome;end">Abrir en Chrome</a>' +
         (vit ? "" : '<button class="btn ancho" data-a="cerrarCapa" data-capa="{capa}">Ya estoy en ' + (sam ? "el navegador" : "Chrome") + "</button>");
     }
   } else if (c.tipo === "ios") {
@@ -8549,15 +8577,15 @@ function mostrarGuiaSiToca() {
 }
 async function copiarEnlace() {
   let ok = false;
-  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(URL_INSTALAR); ok = true; } } catch (e) {}
+  try { if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(urlInstalar()); ok = true; } } catch (e) {}
   if (!ok) {
     try {
-      const t = document.createElement("textarea"); t.value = URL_INSTALAR; t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
+      const t = document.createElement("textarea"); t.value = urlInstalar(); t.setAttribute("readonly", ""); t.style.position = "fixed"; t.style.opacity = "0";
       document.body.appendChild(t); t.select(); ok = document.execCommand("copy"); t.remove();
     } catch (e) { ok = false; }
   }
   const so = contextoGuia().so;
-  toast(ok ? "Enlace copiado: pégalo en " + (so === "ios" ? "Safari" : so === "android" ? "Chrome" : "Chrome/Safari") : "No se pudo copiar: " + URL_INSTALAR);
+  toast(ok ? "Enlace copiado: pégalo en " + (so === "ios" ? "Safari" : so === "android" ? "Chrome" : "Chrome/Safari") : "No se pudo copiar: " + urlInstalar());
 }
 Object.assign(A, {
   guiaAbrir() { GUIA.listo = false; abrirGuia(); },
