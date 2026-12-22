@@ -31,7 +31,7 @@
 if (/^https?:$/.test(location.protocol)) {
   /* iPhone: la app instalada no comparte datos con Safari. Si llegó con ?de=<red>, el manifest de esa red abre «./?de=<red>»
      y así el origen no se pierde al instalar (lo arma armar-pages.py; id y scope son los mismos). */
-  const deEnlace = (/[?&]de=(instagram|tiktok|whatsapp|entrenador)(?:&|$)/.exec(location.search) || [])[1];
+  const deEnlace = (/[?&]de=(instagram|facebook|tiktok|whatsapp|entrenador)(?:&|$)/.exec(location.search) || [])[1];
   const deIos = deEnlace && (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
   for (const [rel, href, extra] of [["manifest", deIos ? "manifest-" + deEnlace + ".webmanifest" : "manifest.webmanifest"], ["icon", "icono.svg", "image/svg+xml"], ["apple-touch-icon", "icono-apple.png"]]) {
     const l = document.createElement("link"); l.rel = rel; l.href = href; if (extra) l.type = extra; document.head.appendChild(l);
@@ -6287,7 +6287,7 @@ function vAjustes() {
   h += '<section class="tarjeta col"><h2>Lista base</h2><span class="pequeno tenue">Agrega los ejercicios base que falten (por nombre), sin tocar los tuyos.</span><button class="btn ancho" data-a="sembrar">Cargar los que falten</button></section>';
   if (!DEMO) {
     const statsOn = !statsApagadas();
-    h += '<section class="tarjeta col"><h2>Privacidad</h2><div class="campo"><span>Enviar estadísticas de uso <span class="ayuda">· Datos de uso con un código al azar, sin tu nombre ni ubicación (el país sale de la zona horaria): versión, funciones que usas, la figura que elegiste, si llegaste desde un enlace de Instagram, TikTok, WhatsApp o de un entrenador, y un resumen de cómo entrenas (días, horario, grupos y ejercicios más usados). Nunca tus kilos, notas ni fotos.</span></span>' +
+    h += '<section class="tarjeta col"><h2>Privacidad</h2><div class="campo"><span>Enviar estadísticas de uso <span class="ayuda">· Datos de uso con un código al azar, sin tu nombre ni ubicación (el país sale de la zona horaria): versión, funciones que usas, la figura que elegiste, si llegaste desde un enlace de Instagram, Facebook, TikTok, WhatsApp o de un entrenador, y un resumen de cómo entrenas (días, horario, grupos y ejercicios más usados). Nunca tus kilos, notas ni fotos.</span></span>' +
       '<button class="chip" role="switch" data-a="estadisticasUso" aria-checked="' + statsOn + '" style="align-self:flex-start">' + (statsOn ? "Encendido" : "Apagado") + "</button></div></section>";
   }
   h += '<section class="tarjeta col" style="gap:6px"><h2>Créditos</h2><span class="pequeno">Datos del catálogo (músculos y equipo): Exercise data by <a href="https://repdb.co" target="_blank" rel="noopener nofollow">RepDB (repdb.co)</a>.</span>' +
@@ -7158,7 +7158,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "e8deae5fae"; /*VERSION-APP*/
+const VERSION_APP = "0301ec9d14"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -7198,9 +7198,9 @@ const STATS_CONT = ["ck", "cm", "ct", "cr", "cu", "ca", "cp", "cw", "vp", "vl", 
   "is", "ih", "if", "ov", "od"];
 const STATS_IMPORT = { strong: "is", hevy: "ih", fitnotes: "if" };
 const STATS_ORIGENES = ["full3", "tp4", "ppl3", "ppl6", "fav3", "gym5", "gymsis5", "man", "comp"];
-/* De qué enlace llegó la persona (?de=instagram|tiktok|whatsapp|entrenador): solo esa palabra, la primera que trajo, y solo si
+/* De qué enlace llegó la persona (?de=instagram|facebook|tiktok|whatsapp|entrenador): solo esa palabra, la primera que trajo, y solo si
    aún no usaba Setra (bienvenida sin terminar). Viaja como «de» en el conteo diario. */
-const STATS_ENLACES = ["instagram", "tiktok", "whatsapp", "entrenador"];
+const STATS_ENLACES = ["instagram", "facebook", "tiktok", "whatsapp", "entrenador"];
 function enlaceDeUrl() {
   try { const v = new URLSearchParams(location.search).get("de"); return STATS_ENLACES.indexOf(v) >= 0 ? v : ""; } catch (e) { return ""; }
 }
