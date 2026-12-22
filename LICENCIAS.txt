@@ -27,8 +27,7 @@ SOFTWARE.
 
 --------------------------------------------------------------------------------
 
-Las imágenes y animaciones 3D de algunos ejercicios (carpeta m3d/ y las imágenes de inicio y
-final incrustadas en la app) se hicieron con un modelo anatómico derivado de Z-Anatomy
+Las imágenes y animaciones 3D de los ejercicios (carpeta m3d/) se hicieron con un modelo anatómico derivado de Z-Anatomy
 (https://github.com/Z-Anatomy), que a su vez deriva de BodyParts3D (The Database Center for Life
 Science, Japón), tomado del archivo body.glb publicado por RELAE (https://github.com/Lyrapower/bodymap).
 Cambios: selección de músculos, unión por grupo, simplificación, figura de mujer, esqueleto,
