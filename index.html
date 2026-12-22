@@ -7154,7 +7154,7 @@ setInterval(() => {
    El service worker (sw.js) guarda la app para abrir sin señal; nunca toca los datos.
    Una versión nueva se aplica sola cuando es seguro (ver «Actualización automática y silenciosa»);
    «Actualizar» queda de último recurso. Antes de recargar se guarda todo, y una sesión en curso se retoma sola al volver. */
-const VERSION_APP = "91117d9620"; /*VERSION-APP*/
+const VERSION_APP = "f8ce810a27"; /*VERSION-APP*/
 /* iPhone/iPad: todos sus navegadores (Chrome incluido) usan el motor de Safari. Sin botón propio de
    instalar y, si se quita el ícono, se borran los datos. iPadOS se presenta como Mac: se reconoce por
    la pantalla táctil. El guardado y el respaldo son iguales que en Android. */
@@ -8208,9 +8208,13 @@ async function pedirPersistencia() {
   } catch (e) { ui.persistente = null; }
   render();
 }
+/* «Usar aquí» toma el control con un solo toque. Antes pedía confirmar, pero esa pregunta (.velo, z 50) quedaba DETRÁS de
+   esta pantalla (.bloqueo, z 70): parecía que el botón no hacía nada y no había salida (corregido el 2026-12-22). */
 function bloqueo() {
-  document.body.insertAdjacentHTML("beforeend", '<div class="bloqueo" id="bloqueo"><h1 style="margin:0;font-size:26px">Setra ya está abierta en otra pestaña</h1><p class="tenue" style="margin:0">Para que dos pestañas no se pisen los datos, solo una puede usarla a la vez.</p>' +
-    '<button class="btn prim grande" data-a="bloqueoReintentar">Ya la cerré, reintentar</button><button class="btn ancho" data-a="bloqueoRobar">Usar aquí de todos modos</button></div>');
+  const viejo = $("#bloqueo"); if (viejo) viejo.remove();
+  document.body.insertAdjacentHTML("beforeend", '<div class="bloqueo" id="bloqueo"><h1 style="margin:0;font-size:26px">Setra está abierta en otra ventana</h1><p class="tenue" style="margin:0">Puede ser otra pestaña del navegador, un enlace que abriste desde otra app o Setra instalada. Para cuidar tus datos, solo se usa en una a la vez.</p>' +
+    '<button class="btn prim grande" data-a="bloqueoRobar">Usar Setra aquí</button><p class="tenue mini" style="margin:0;text-align:center">Lo que ya anotaste se conserva. La otra ventana quedará en pausa.</p>' +
+    '<button class="btn texto ancho" data-a="bloqueoReintentar">Ya cerré la otra ventana</button></div>');
 }
 A.compartirKilos = compartirKilos;
 A.heroTog = () => { try { if (heroOcultaPref()) localStorage.removeItem(HERO_CLAVE); else localStorage.setItem(HERO_CLAVE, "oculta"); } catch (e) {} render(); };
@@ -8326,8 +8330,7 @@ A.recapPaso = (el) => pasoRecap(+el.dataset.d);
 A.compartirRecap = compartirRecap;
 CAMBIOS.recapPeso = (el) => { visor.conPeso = !!el.checked; visor.dibujadoT = -1; pintarPieRecap(); };
 A.bloqueoReintentar = async () => { const b = $("#bloqueo"); if (b) b.remove(); arrancar(false); };
-A.bloqueoRobar = async () => {
-  if (!await confirmar("Usar aquí", "La otra pestaña quedará en solo lectura y esta toma el control con los datos guardados.", "Usar aquí")) return;
+A.bloqueoRobar = () => {
   const b = $("#bloqueo"); if (b) b.remove(); arrancar(true);
 };
 /** Al abrir (o volver a) la app: cierra la sesión que quedó abierta 3 horas sin anotar nada. Setra no corre en
@@ -8367,7 +8370,7 @@ async function arrancar(robar) {
   if (estado && !DEMO && ui.vista !== "rescate") revisarOlvidada(true);
   const enCurso = estado && L.sesionEnCurso(estado);
   try { history.replaceState({ vista: "inicio", params: {} }, ""); } catch (e) {}
-  if (darBienvenida && instalarSugerible()) ir("vitrina", {}, true);      // teléfono sin instalar y sin datos: solo mira
+  if (darBienvenida && instalarSugerible()) { ir("vitrina", {}, true); P.cederTurno(); }   // teléfono sin instalar y sin datos: solo mira. No escribe nada, así que suelta el turno y no bloquea a otra ventana
   else if (darBienvenida) { ui.paso = 1; ir("bienvenida", {}, true); }
   else if (enCurso && ui.vista !== "rescate") ir("sesion", { id: enCurso.id }); else render(true);
   quitarArranque(ui.vista === "rescate");      // rescate: sin esperar el mínimo
